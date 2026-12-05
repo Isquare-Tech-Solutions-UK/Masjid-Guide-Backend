@@ -1,5 +1,6 @@
 package com.masjidapp.service.impl;
 
+import com.masjidapp.dto.response.ResetLinkResponse;
 import com.masjidapp.email.EmailService;
 import com.masjidapp.entity.AdminUser;
 import com.masjidapp.entity.Masjid;
@@ -35,7 +36,7 @@ import java.util.List;
 @Slf4j
 public class PasswordResetServiceImpl implements PasswordResetService {
 
-    static final Duration RESET_VALIDITY = Duration.ofHours(1);
+    static final Duration RESET_VALIDITY = Duration.ofMinutes(30);
     static final Duration INVITE_VALIDITY = Duration.ofDays(7);
 
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -85,7 +86,7 @@ public class PasswordResetServiceImpl implements PasswordResetService {
                 Assalamu alaikum %s,
 
                 Someone asked to reset the password for your %s account.
-                Choose a new password here (the link works for one hour):
+                Choose a new password here (the link works for 30 minutes):
 
                 %s
 
@@ -132,6 +133,20 @@ public class PasswordResetServiceImpl implements PasswordResetService {
         tokenRepository.retireOpenTokens(admin.getId(), now);
         refreshTokenRepository.revokeAllTokensByUserId(admin.getId(), now);
         log.info("Password set from a {} link for admin {}", resetToken.getPurpose(), admin.getId());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ResetLinkResponse checkLink(String token) {
+        PasswordResetToken link = tokenRepository.findByTokenHash(hash(token))
+                .orElseThrow(() -> new TokenExpiredException("This link is invalid or has expired"));
+        AdminUser admin = adminUserRepository.findById(link.getAdminUserId())
+                .orElseThrow(() -> new TokenExpiredException("This link is invalid or has expired"));
+        return ResetLinkResponse.builder()
+                .email(admin.getEmail())
+                .purpose(link.getPurpose())
+                .expired(!link.isUsable(LocalDateTime.now(clock)))
+                .build();
     }
 
     private String createLink(AdminUser admin, Masjid masjid, String purpose, Duration validity) {

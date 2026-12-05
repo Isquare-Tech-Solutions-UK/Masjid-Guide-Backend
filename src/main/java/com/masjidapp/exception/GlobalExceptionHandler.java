@@ -113,11 +113,29 @@ public class GlobalExceptionHandler {
                                 .error(ErrorDetails.builder()
                                                 .code("INVALID_CREDENTIALS")
                                                 .message(ex.getMessage())
+                                                .details(ex.getDetails())
                                                 .build())
                                 .meta(Meta.now())
                                 .build();
 
                 return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(response);
+        }
+
+        /**
+         * Sign-in paused after too many wrong passwords
+         */
+        @ExceptionHandler(AccountLockedException.class)
+        public ResponseEntity<ErrorResponse> handleAccountLocked(AccountLockedException ex) {
+                ErrorResponse response = ErrorResponse.builder()
+                                .error(ErrorDetails.builder()
+                                                .code("ACCOUNT_LOCKED")
+                                                .message(ex.getMessage())
+                                                .details(Map.of("lockedUntil", ex.getLockedUntil().toString()))
+                                                .build())
+                                .meta(Meta.now())
+                                .build();
+
+                return ResponseEntity.status(HttpStatus.LOCKED).body(response);
         }
 
         /**
