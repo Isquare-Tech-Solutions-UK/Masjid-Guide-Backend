@@ -149,6 +149,35 @@ public class MasjidSettings {
     @Builder.Default
     private String tvTheme = "emerald";
 
+    @Column(name = "tv_show_announcements", nullable = false)
+    @Builder.Default
+    private boolean tvShowAnnouncements = true;
+
+    @Column(name = "tv_show_events", nullable = false)
+    @Builder.Default
+    private boolean tvShowEvents = true;
+
+    @Column(name = "tv_show_campaign", nullable = false)
+    @Builder.Default
+    private boolean tvShowCampaign = true;
+
+    @Column(name = "tv_jumuah_mode", nullable = false)
+    @Builder.Default
+    private boolean tvJumuahMode = true;
+
+    /** Covers every screen while set and not past {@link #emergencyUntil} (null = until stopped). */
+    @Column(name = "emergency_message", length = 120)
+    private String emergencyMessage;
+
+    @Column(name = "emergency_started_at")
+    private Instant emergencyStartedAt;
+
+    @Column(name = "emergency_until")
+    private Instant emergencyUntil;
+
+    @Column(name = "emergency_started_by", length = 150)
+    private String emergencyStartedBy;
+
     // ── Donation options (Donations & bank) ──
     /** Donors may tick a box to cover the processing fee. */
     @Column(name = "donations_cover_fee", nullable = false)

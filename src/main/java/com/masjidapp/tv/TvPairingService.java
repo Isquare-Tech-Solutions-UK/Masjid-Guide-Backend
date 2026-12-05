@@ -48,6 +48,7 @@ public class TvPairingService {
 
     private final TvPairingRepository pairingRepository;
     private final TvScreenRepository screenRepository;
+    private final TvDisplayService displayService;
     private final MasjidRepository masjidRepository;
     private final Clock clock;
 
@@ -93,6 +94,12 @@ public class TvPairingService {
     /** Links the TV showing {@code code} to {@code masjidId}. */
     @Transactional
     public MasjidRef claim(String code, UUID masjidId, UUID adminUserId) {
+        return claim(code, masjidId, adminUserId, null);
+    }
+
+    /** As {@link #claim(String, UUID, UUID)}, naming the screen ("Screen N" when blank). */
+    @Transactional
+    public MasjidRef claim(String code, UUID masjidId, UUID adminUserId, String screenName) {
         String normalised = normalise(code);
         LocalDateTime now = now();
         TvPairing pairing = pairingRepository.findByCode(normalised)
@@ -111,7 +118,7 @@ public class TvPairingService {
         pairingRepository.save(pairing);
         // The TV keeps its poll token and names itself with it from now on.
         screenRepository.save(TvScreen.builder()
-                .name("Screen " + (screenRepository.count() + 1))
+                .name(screenName != null && !screenName.isBlank() ? screenName.trim() : "Screen " + (screenRepository.count() + 1))
                 .tokenHash(pairing.getPollTokenHash())
                 .pairedBy(adminUserId)
                 .pairedAt(now)
@@ -121,21 +128,17 @@ public class TvPairingService {
         return MasjidRef.of(masjid);
     }
 
-    /** What a screen learns when it checks in: its name. */
-    public record Heartbeat(String name) {
-    }
-
     /**
      * A paired TV checks in with the token it paired with. Answers 404 when the
      * screen was removed, so the TV goes back to showing a pairing code.
      */
     @Transactional
-    public Heartbeat heartbeat(String screenToken) {
+    public TvDisplayService.ScreenDisplay heartbeat(String screenToken) {
         TvScreen screen = screenRepository.findByTokenHash(hash(screenToken == null ? "" : screenToken))
                 .orElseThrow(() -> new ResourceNotFoundException("This screen isn't connected any more. Show a new code."));
         screen.setLastSeenAt(now());
         screenRepository.save(screen);
-        return new Heartbeat(screen.getName());
+        return displayService.display(screen.getName());
     }
 
     /** Accepts what people type: lower case, spaces, dots or dashes. */
