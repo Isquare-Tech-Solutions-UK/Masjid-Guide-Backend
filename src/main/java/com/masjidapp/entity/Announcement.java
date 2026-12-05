@@ -79,6 +79,21 @@ public class Announcement {
     @Column(name = "is_important", nullable = false)
     private boolean important = false;
 
+    /** Optional "Read more" link. */
+    @Column(length = 500)
+    private String link;
+
+    /** When it went out (with or without a push). */
+    @Column(name = "sent_at")
+    private LocalDateTime sentAt;
+
+    @Column(name = "sent_by_name", length = 100)
+    private String sentByName;
+
+    /** Phones with the app when the push went out; null when no push was sent. */
+    @Column(name = "recipient_count")
+    private Integer recipientCount;
+
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 

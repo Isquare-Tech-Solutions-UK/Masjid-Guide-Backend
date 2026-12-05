@@ -17,11 +17,12 @@ public class CreateAnnouncementRequest {
 
     @Schema(description = "Title of the announcement", example = "Masjid Maintenance Work Tomorrow")
     @NotBlank(message = "Title is required")
-    @Size(min = 3, max = 255, message = "Title must be between 3 and 255 characters")
+    @Size(min = 2, max = 60, message = "Title must be between 2 and 60 characters")
     private String title;
 
     @Schema(description = "Message/Details of the announcement", example = "Please note that the masjid will undergo light maintenance tomorrow...")
     @NotBlank(message = "Message is required")
+    @Size(max = 500, message = "Message must be at most 500 characters")
     private String message;
 
     @Schema(description = "Scheduled date and time (ISO-8601)", example = "2025-10-17T09:00:00")
@@ -41,4 +42,7 @@ public class CreateAnnouncementRequest {
 
     @io.swagger.v3.oas.annotations.media.Schema(description = "Important: shown first and highlighted (default false)")
     private Boolean important;
+
+    @io.swagger.v3.oas.annotations.media.Schema(description = "Optional link shown with the announcement, http(s), at most 500 characters")
+    private String link;
 }
