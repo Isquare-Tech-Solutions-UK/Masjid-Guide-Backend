@@ -146,6 +146,13 @@ class CampaignAdminIntegrationTest {
         assertThat(campaign.at("/donorCount").asInt()).isEqualTo(3);
         assertThat(campaign.at("/feeCoveredPercent").asInt()).isEqualTo(33);
 
+        String summary = mvc.perform(member(get("/member/donations/summary"))).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        JsonNode year = objectMapper.readTree(summary).at("/data");
+        assertThat(year.at("/raisedThisYear").decimalValue()).isEqualByComparingTo("175");
+        assertThat(year.at("/donationsThisYear").asLong()).isEqualTo(3);
+        assertThat(year.at("/year").asInt()).isEqualTo(LocalDate.now().getYear());
+
         JsonNode stats = data(get("/admin/campaigns/stats"));
         assertThat(stats.at("/raisedThisMonth").decimalValue()).isEqualByComparingTo("175");
         assertThat(stats.at("/donorsThisMonth").asLong()).isEqualTo(3);
