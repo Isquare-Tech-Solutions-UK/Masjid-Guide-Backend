@@ -195,3 +195,29 @@ An admin fills in one row per day and uploads the CSV:
   saved (past and future), in one transaction, and sends one push on the
   masjid's prayer-updates topic. If any row has a problem nothing is saved and
   the answer is 400 `TIMETABLE_INVALID` with `error.details.problems`.
+
+## Repeating events (MG-186)
+
+`POST /admin/events` takes a repeat rule: `repeat` (none, daily, weekly,
+monthly), `repeatInterval` (every N, up to 12), `repeatDays` (weekly, e.g.
+`MON,FRI`, must include the event's own weekday), `repeatMonthlyBy` (`date`
+for the 15th, `weekday` for the first Friday; the 5th means last), and an
+optional end: `repeatUntil` (at most two years ahead) or `repeatCount` (2 to
+200, including the first). With no end it repeats until deleted.
+
+The rule is an `event_series` row. Every occurrence is an ordinary `events`
+row with `series_id`, so lists, channels, notifications and the TV need no
+change, and each occurrence can be edited, cancelled or notified on its own.
+Occurrences are made about six months ahead (`EventSeriesService.HORIZON_DAYS`);
+`EventSeriesJob` runs daily (`app.scheduler.event-series-cron`) and copies the
+series' latest occurrence onto each new day, at the same time and length.
+
+- `PUT /admin/events/{id}` changes one occurrence; with `applyToFollowing=true`
+  it also changes every later one. A new time moves each to that time on its
+  own day.
+- `DELETE /admin/events/{id}?andFollowing=true` deletes it and every later
+  occurrence and ends the series.
+- Occurrences share image files, so a replaced image is deleted only when no
+  event shows it any more.
+- Responses carry `repeat` (`seriesId`, `frequency`, `interval`, `days`,
+  `monthlyBy`, `until`, `count`), null for a one-off event.

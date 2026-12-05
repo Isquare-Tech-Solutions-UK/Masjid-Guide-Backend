@@ -101,6 +101,11 @@ public class Event {
     @Column(name = "published_at")
     private LocalDateTime publishedAt;
 
+    /** The repeat rule this event is an occurrence of; null for a one-off event. */
+    @ManyToOne
+    @JoinColumn(name = "series_id")
+    private com.masjidapp.events.EventSeries series;
+
     /** Where it shows: the app, the masjid website, the TV. */
     @jakarta.persistence.Embedded
     @Builder.Default

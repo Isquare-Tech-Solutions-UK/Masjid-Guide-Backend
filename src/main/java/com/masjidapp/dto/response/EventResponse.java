@@ -73,6 +73,9 @@ public class EventResponse {
 
     private Boolean showOnTv;
 
+    /** How the event repeats; null for a one-off event. */
+    private com.masjidapp.events.RepeatResponse repeat;
+
     /**
      * Convert Event entity to EventResponse DTO.
      */
@@ -97,6 +100,7 @@ public class EventResponse {
                 .showOnApp(event.getChannels() == null || event.getChannels().isApp())
                 .showOnWebsite(event.getChannels() == null || event.getChannels().isWebsite())
                 .showOnTv(event.getChannels() == null || event.getChannels().isTv())
+                .repeat(com.masjidapp.events.RepeatResponse.of(event.getSeries()))
                 .build();
     }
 }

@@ -63,6 +63,27 @@ public class CreateEventRequest {
 
     @io.swagger.v3.oas.annotations.media.Schema(description = "Show on the masjid TV (default true)")
     private Boolean showOnTv;
+
+    @io.swagger.v3.oas.annotations.media.Schema(description = "none (default), daily, weekly or monthly")
+    private String repeat;
+
+    @io.swagger.v3.oas.annotations.media.Schema(description = "Every N days, weeks or months (default 1)")
+    private Integer repeatInterval;
+
+    @io.swagger.v3.oas.annotations.media.Schema(description = "Weekly: MON,FRI (default the event's weekday)")
+    private String repeatDays;
+
+    @io.swagger.v3.oas.annotations.media.Schema(description = "Monthly: date (the 15th, default) or weekday (the first Friday)")
+    private String repeatMonthlyBy;
+
+    @io.swagger.v3.oas.annotations.media.Schema(description = "Last day, yyyy-MM-dd. Leave empty with repeatCount for no end")
+    private String repeatUntil;
+
+    @io.swagger.v3.oas.annotations.media.Schema(description = "Number of occurrences, including the first")
+    private Integer repeatCount;
+
+    public com.masjidapp.events.RepeatRequest repeatRequest() {
+        return new com.masjidapp.events.RepeatRequest(repeat, repeatInterval, repeatDays, repeatMonthlyBy,
+                repeatUntil, repeatCount);
+    }
 }
-
-

@@ -28,6 +28,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
@@ -47,6 +48,8 @@ public class EventServiceImpl implements EventService {
     private final S3Service s3Service;
     private final AuditLogService auditLogService;
     private final FcmService fcmService;
+    private final com.masjidapp.events.EventSeriesService eventSeriesService;
+    private final com.masjidapp.tenant.CurrentMasjid currentMasjid;
 
     @Override
     @Transactional
@@ -58,6 +61,10 @@ public class EventServiceImpl implements EventService {
         LocalDateTime eventEndDate = StringUtils.hasText(request.getEndDate()) ? parseDate(request.getEndDate()) : null;
         validateEndDate(eventDate, eventEndDate);
         EventStatus status = resolveStatus(request.getStatus());
+        com.masjidapp.events.RepeatRequest repeat = request.repeatRequest();
+        if (repeat.repeats()) {
+            repeat.toSeries(eventDate.toLocalDate()); // check the rule before uploading anything
+        }
 
         // Upload images, then make sure they are removed again if the event is
         // not actually persisted (save or commit failure), so no file is orphaned.
@@ -86,6 +93,9 @@ public class EventServiceImpl implements EventService {
         }
 
         Event saved = eventRepository.save(event);
+        if (repeat.repeats()) {
+            eventSeriesService.start(saved, repeat, LocalDate.now(currentMasjid.zone()));
+        }
 
         log.info("Event created successfully. id={}, title={}, status={}",
                 saved.getId(), saved.getTitle(), saved.getStatus());
@@ -123,14 +133,10 @@ public class EventServiceImpl implements EventService {
 
         // 2. Snapshot old state for audit log
         Event oldSnapshot = snapshotEvent(event);
+        LocalDateTime originalDate = event.getDate();
 
         // 3. Apply partial field updates (only non-null / non-blank values)
-        if (StringUtils.hasText(request.getTitle())) {
-            event.setTitle(request.getTitle());
-        }
-        if (StringUtils.hasText(request.getSpeaker())) {
-            event.setSpeaker(request.getSpeaker());
-        }
+        applyDetails(event, request);
         if (StringUtils.hasText(request.getDate())) {
             event.setDate(parseDate(request.getDate()));
         }
@@ -139,17 +145,6 @@ public class EventServiceImpl implements EventService {
             event.setEndDate(StringUtils.hasText(request.getEndDate()) ? parseDate(request.getEndDate()) : null);
         }
         validateEndDate(event.getDate(), event.getEndDate());
-        if (StringUtils.hasText(request.getLink())) {
-            event.setLink(request.getLink());
-        }
-        if (StringUtils.hasText(request.getDescription())) {
-            event.setDescription(request.getDescription());
-        }
-        if (StringUtils.hasText(request.getVenue())) {
-            event.setVenue(request.getVenue());
-        }
-        event.setChannels(event.getChannels().with(
-                request.getShowOnApp(), request.getShowOnWebsite(), request.getShowOnTv()));
 
         // 4. Validate and apply status change
         if (StringUtils.hasText(request.getStatus())) {
@@ -175,28 +170,38 @@ public class EventServiceImpl implements EventService {
         // 5. Handle image replacement (upload new → save → delete old only on commit).
         // Old images must survive any failure, because a rolled-back event still
         // points at them; new uploads are removed again if the change is not committed.
+        // Occurrences of a repeating event share image files, so an old image is
+        // deleted only once no event shows it any more.
         boolean hasNewImages = newImages != null && !newImages.isEmpty();
+        List<String> uploadedUrls = List.of();
+        List<String> replacedImages = List.of();
         if (hasNewImages) {
-            List<String> uploadedUrls = s3Service.uploadEventImages(newImages);
+            uploadedUrls = s3Service.uploadEventImages(newImages);
             if (uploadedUrls.isEmpty()) {
                 // Only empty parts were sent: treat as "image unchanged".
                 log.debug("No non-empty images uploaded; keeping existing images. eventId={}", eventId);
             } else {
-                List<String> oldImages = event.getImages() == null
-                        ? List.of()
-                        : List.copyOf(event.getImages());
-                runAfterTransaction(
-                        () -> deleteImagesQuietly(oldImages, "replaced on event update " + eventId),
-                        () -> deleteImagesQuietly(uploadedUrls, "rollback of event update " + eventId));
-                event.setImages(uploadedUrls);
-                log.info("Uploaded {} new image(s) for eventId={}; {} old image(s) will be deleted after commit",
-                        uploadedUrls.size(), eventId, oldImages.size());
+                List<String> uploaded = uploadedUrls;
+                replacedImages = event.getImages() == null ? List.of() : List.copyOf(event.getImages());
+                runAfterTransaction(null,
+                        () -> deleteImagesQuietly(uploaded, "rollback of event update " + eventId));
+                event.setImages(new java.util.ArrayList<>(uploadedUrls));
+                log.info("Uploaded {} new image(s) for eventId={}", uploadedUrls.size(), eventId);
             }
         }
 
-        // 6. Save the updated event
+        // 6. Save the updated event, and the later occurrences when asked
         Event saved = eventRepository.save(event);
         log.info("Event updated successfully. id={}, status={}", saved.getId(), saved.getStatus());
+        if (request.isApplyToFollowing() && saved.getSeries() != null) {
+            applyToFollowing(saved, originalDate, request, uploadedUrls);
+        }
+        if (!replacedImages.isEmpty()) {
+            eventRepository.flush();
+            List<String> unused = replacedImages.stream().filter(url -> !eventRepository.isImageInUse(url)).toList();
+            runAfterTransaction(
+                    () -> deleteImagesQuietly(unused, "replaced on event update " + eventId), null);
+        }
 
         // 7. Record audit trail
         auditLogService.logEventUpdate(updatedBy, oldSnapshot, saved, ipAddress, userAgent);
@@ -412,6 +417,63 @@ public class EventServiceImpl implements EventService {
      * @param onCommit   run if the transaction committed (may be null)
      * @param onRollback run if it rolled back or ended in an unknown state (may be null)
      */
+    /** Title, speaker, link, description, venue and channels: the parts every occurrence shares. */
+    private void applyDetails(Event event, UpdateEventRequest request) {
+        if (StringUtils.hasText(request.getTitle())) {
+            event.setTitle(request.getTitle());
+        }
+        if (StringUtils.hasText(request.getSpeaker())) {
+            event.setSpeaker(request.getSpeaker());
+        }
+        if (StringUtils.hasText(request.getLink())) {
+            event.setLink(request.getLink());
+        }
+        if (StringUtils.hasText(request.getDescription())) {
+            event.setDescription(request.getDescription());
+        }
+        if (StringUtils.hasText(request.getVenue())) {
+            event.setVenue(request.getVenue());
+        }
+        event.setChannels(event.getChannels().with(
+                request.getShowOnApp(), request.getShowOnWebsite(), request.getShowOnTv()));
+    }
+
+    /**
+     * Copies an occurrence's change to every later occurrence of its series. A new
+     * time or length moves each to the same time on its own day; the day is kept.
+     */
+    private void applyToFollowing(Event edited, LocalDateTime originalDate, UpdateEventRequest request,
+                                  List<String> uploadedUrls) {
+        boolean timeChanged = StringUtils.hasText(request.getDate()) || request.getEndDate() != null;
+        java.time.Duration length = edited.getEndDate() == null ? null
+                : java.time.Duration.between(edited.getDate(), edited.getEndDate());
+        EventStatus requested = StringUtils.hasText(request.getStatus()) ? resolveStatus(request.getStatus()) : null;
+        List<Event> later = eventRepository.findBySeriesIdAndDateAfterOrderByDateAsc(
+                edited.getSeries().getId(), originalDate);
+        for (Event occurrence : later) {
+            if (occurrence.getId().equals(edited.getId())) {
+                continue;
+            }
+            applyDetails(occurrence, request);
+            if (requested != null && !(occurrence.getStatus() == EventStatus.published && requested == EventStatus.draft)) {
+                if (requested == EventStatus.published && occurrence.getStatus() != EventStatus.published) {
+                    occurrence.setPublishedAt(LocalDateTime.now());
+                }
+                occurrence.setStatus(requested);
+            }
+            if (!uploadedUrls.isEmpty()) {
+                occurrence.setImages(new java.util.ArrayList<>(uploadedUrls));
+            }
+            if (timeChanged) {
+                occurrence.setDate(occurrence.getDate().toLocalDate().atTime(edited.getDate().toLocalTime()));
+                occurrence.setEndDate(length == null ? null : occurrence.getDate().plus(length));
+            }
+        }
+        eventRepository.saveAll(later);
+        log.info("Applied event change to {} later occurrence(s). eventId={}, seriesId={}",
+                later.size(), edited.getId(), edited.getSeries().getId());
+    }
+
     private void runAfterTransaction(Runnable onCommit, Runnable onRollback) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             // Not expected (callers are @Transactional), but never leave files
@@ -509,7 +571,7 @@ public class EventServiceImpl implements EventService {
 
     @Override
     @Transactional
-    public void deleteEvent(UUID eventId, AdminUser deletedBy) {
+    public void deleteEvent(UUID eventId, AdminUser deletedBy, boolean andFollowing) {
         log.debug("Deleting event. id={}, deletedBy={}", eventId, deletedBy.getEmail());
         Event event = eventRepository.findById(eventId)
                 .orElseThrow(() -> new com.masjidapp.exception.EventNotFoundException("Event not found with id: " + eventId));
@@ -519,7 +581,20 @@ public class EventServiceImpl implements EventService {
         event.setDeletedAt(LocalDateTime.now());
         event.setDeletedBy(deletedBy);
         eventRepository.save(event);
-        
+
+        if (andFollowing && event.getSeries() != null) {
+            List<Event> later = eventRepository.findBySeriesIdAndDateAfterOrderByDateAsc(
+                    event.getSeries().getId(), event.getDate());
+            for (Event occurrence : later) {
+                occurrence.setDeleted(true);
+                occurrence.setDeletedAt(event.getDeletedAt());
+                occurrence.setDeletedBy(deletedBy);
+            }
+            eventRepository.saveAll(later);
+            eventSeriesService.endBefore(event.getSeries(), event.getDate().toLocalDate());
+            log.info("Deleted {} later occurrence(s) and ended series {}", later.size(), event.getSeries().getId());
+        }
+
         log.info("Event soft-deleted successfully. id={}", eventId);
     }
 
