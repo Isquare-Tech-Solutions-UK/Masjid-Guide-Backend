@@ -30,6 +30,7 @@ public class TimetableImportService {
 
     private final PrayerTimeRepository prayerTimeRepository;
     private final FcmService fcmService;
+    private final com.masjidapp.security.CurrentAdmin currentAdmin;
 
     @Transactional(readOnly = true)
     public TimetableImportResult preview(byte[] file) {
@@ -46,10 +47,20 @@ public class TimetableImportService {
     /** Saves every day when the file has no problems; otherwise saves nothing. */
     @Transactional
     public TimetableImportResult importFile(byte[] file) {
+        return importFile(file, false);
+    }
+
+    /**
+     * Saves the file's days. With {@code skipInvalid}, rows with problems are left out and
+     * the valid days are saved anyway; without it, any problem means nothing is saved.
+     */
+    @Transactional
+    public TimetableImportResult importFile(byte[] file, boolean skipInvalid) {
         TimetableCsv.Result read = TimetableCsv.read(file);
-        if (!read.ok()) {
+        if (read.days().isEmpty() || (!read.ok() && !skipInvalid)) {
             return TimetableImportResult.of(read, 0, 0, false);
         }
+        String adminName = currentAdmin.name();
         int created = 0;
         int updated = 0;
         for (TimetableCsv.Day day : read.days()) {
@@ -58,6 +69,7 @@ public class TimetableImportService {
             row.setHijriDate(day.hijriDate());
             row.setPrayers(day.prayers());
             row.setJumuahTimes(day.jumuahTimes());
+            row.setUpdatedByName(adminName);
             prayerTimeRepository.save(row);
             if (existing.isPresent()) {
                 updated++;

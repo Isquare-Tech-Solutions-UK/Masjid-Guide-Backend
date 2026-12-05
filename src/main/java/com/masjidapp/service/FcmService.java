@@ -14,4 +14,9 @@ public interface FcmService {
      * @param data  optional key-value data payload (e.g. type, id for deep linking)
      */
     void sendToTopic(String topic, String title, String body, Map<String, String> data);
+
+    /**
+     * Send a data-only message (no visible notification), so the app refreshes quietly.
+     */
+    void sendDataToTopic(String topic, Map<String, String> data);
 }

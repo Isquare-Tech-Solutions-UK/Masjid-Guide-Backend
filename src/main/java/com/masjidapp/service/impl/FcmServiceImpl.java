@@ -60,6 +60,30 @@ public class FcmServiceImpl implements FcmService {
         }
     }
 
+    @Override
+    public void sendDataToTopic(String topic, Map<String, String> data) {
+        if (!isFirebaseInitialized()) {
+            log.warn("FCM data send skipped: Firebase is not initialized.");
+            return;
+        }
+        Message message = Message.builder()
+                .setTopic(topic)
+                .putAllData(data)
+                .setAndroidConfig(AndroidConfig.builder().setPriority(AndroidConfig.Priority.NORMAL).build())
+                .setApnsConfig(ApnsConfig.builder()
+                        .putHeader("apns-push-type", "background")
+                        .putHeader("apns-priority", "5")
+                        .setAps(Aps.builder().setContentAvailable(true).build())
+                        .build())
+                .build();
+        try {
+            String messageId = FirebaseMessaging.getInstance().send(message);
+            log.info("FCM topic data message sent: topic='{}', messageId='{}'", topic, messageId);
+        } catch (Exception e) {
+            log.error("FCM topic data send failed: topic='{}', error={}", topic, e.getMessage(), e);
+        }
+    }
+
     private boolean isFirebaseInitialized() {
         return !FirebaseApp.getApps().isEmpty();
     }
