@@ -25,6 +25,7 @@ public class DonationCauseServiceImpl implements DonationCauseService {
     @Transactional(readOnly = true)
     public DonationCauseListResponse getAllCauses() {
         List<String> causes = appMetaDataRepository.findByModuleName(CAMPAIGN_MODULE).stream()
+                .filter(AppMetaData::isEnabled)
                 .map(AppMetaData::getValue)
                 .collect(Collectors.toList());
         return DonationCauseListResponse.builder().cause(causes).build();
