@@ -15,6 +15,10 @@ import java.util.UUID;
 public interface EventRepository extends JpaRepository<Event, UUID> {
     List<Event> findByNotificationSentTrueOrderByNotificationSentAtDesc();
 
+    /** Published events starting in a window that have not had their reminder. */
+    List<Event> findByStatusAndReminderSentAtIsNullAndDateAfterAndDateLessThanEqual(
+            com.masjidapp.entity.EventStatus status, LocalDateTime after, LocalDateTime until);
+
     /** The latest occurrence of a series: the template for the next ones. */
     Optional<Event> findFirstBySeriesIdOrderByDateDesc(UUID seriesId);
 

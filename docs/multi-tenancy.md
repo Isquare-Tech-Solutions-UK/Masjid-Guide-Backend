@@ -254,3 +254,15 @@ row has none. Member responses show a Friday's own times, else the standing
 ones. `GET /member/prayer-times/today` adds `nextJumuah`: this Friday (today
 when it is Friday) or the next, with `slots` and `source` (`timetable` or
 `standing`), so the app and the TV can show the Jumu'ah line every day.
+
+## Event reminders (MG-186)
+
+`EventReminderJob` runs every five minutes (`app.scheduler.event-reminders-cron`)
+and, for each active masjid in its own time zone, finds published events
+starting within the next 12 hours that have had no reminder
+(`events.reminder_sent_at`). Each gets one push on the masjid's events topic:
+the event title, "Today at 7:00 pm · Main hall", and data
+`type=event_reminder`, `id`. Events not shown in the app, and events whose
+notification went out in the last 12 hours, are marked without a push. Moving
+an event to a new time clears the mark, so members are reminded of the new
+time. Occurrences of a repeating event are each reminded.

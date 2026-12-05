@@ -138,7 +138,11 @@ public class EventServiceImpl implements EventService {
         // 3. Apply partial field updates (only non-null / non-blank values)
         applyDetails(event, request);
         if (StringUtils.hasText(request.getDate())) {
-            event.setDate(parseDate(request.getDate()));
+            LocalDateTime newDate = parseDate(request.getDate());
+            if (!newDate.equals(event.getDate())) {
+                event.setReminderSentAt(null); // remind again for the new time
+            }
+            event.setDate(newDate);
         }
         // null = leave unchanged, empty = clear
         if (request.getEndDate() != null) {
@@ -542,7 +546,11 @@ public class EventServiceImpl implements EventService {
                 occurrence.setImages(new java.util.ArrayList<>(uploadedUrls));
             }
             if (timeChanged) {
-                occurrence.setDate(occurrence.getDate().toLocalDate().atTime(edited.getDate().toLocalTime()));
+                LocalDateTime moved = occurrence.getDate().toLocalDate().atTime(edited.getDate().toLocalTime());
+                if (!moved.equals(occurrence.getDate())) {
+                    occurrence.setReminderSentAt(null);
+                }
+                occurrence.setDate(moved);
                 occurrence.setEndDate(length == null ? null : occurrence.getDate().plus(length));
             }
         }
