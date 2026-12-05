@@ -146,7 +146,14 @@ class ChannelsIntegrationTest {
                 .andExpect(jsonPath("$.data.enabled").value(true))
                 .andExpect(jsonPath("$.data.look").value("heritage"))
                 .andExpect(jsonPath("$.data.address").value(masjid.getSlug() + ".masjidguide.com"))
-                .andExpect(jsonPath("$.data.sections.donate").value(false));
+                .andExpect(jsonPath("$.data.sections.donate").value(false))
+                .andExpect(jsonPath("$.data.appStoreUrl").value(org.hamcrest.Matchers.nullValue()));
+
+        data(put("/admin/channels/app/share").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"appStoreUrl\":\"https://apps.apple.com/app/id1\"}"));
+        mvc.perform(member(get("/member/website")))
+                .andExpect(jsonPath("$.data.appStoreUrl").value("https://apps.apple.com/app/id1"))
+                .andExpect(jsonPath("$.data.playStoreUrl").value(org.hamcrest.Matchers.nullValue()));
 
         JsonNode off = data(post("/admin/channels/website/off"));
         assertThat(off.at("/website/enabled").asBoolean()).isFalse();

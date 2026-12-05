@@ -129,7 +129,7 @@ public class ChannelsService {
         MasjidSettings s = settings();
         Masjid masjid = masjid();
         return new MemberWebsite(s.isWebsiteEnabled(), s.getName(), masjid.getSlug() + "." + websiteDomain,
-                s.getWebsiteLook(), s.getBrandColour(), WebsiteSections.of(s));
+                s.getWebsiteLook(), s.getBrandColour(), WebsiteSections.of(s), s.getAppStoreUrl(), s.getPlayStoreUrl());
     }
 
     static String defaultMessage(String appName, String link) {
