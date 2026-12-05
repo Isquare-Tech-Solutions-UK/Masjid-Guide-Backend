@@ -28,6 +28,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -48,26 +49,42 @@ public class PasswordResetServiceImpl implements PasswordResetService {
     private final EmailService emailService;
     private final Clock clock;
 
-    /** Where a masjid's admins open the console; {slug} is replaced. */
-    @Value("${app.links.console-url:https://{slug}.masjidguide.com/admin}")
+    /**
+     * The admin console. One shared address (admin.masjidguide.com) where
+     * admins land on their own masjid. A {slug} in it is replaced, should a
+     * per-masjid address ever be used.
+     */
+    @Value("${app.links.console-url:https://admin.masjidguide.com}")
     private String consoleUrlTemplate;
 
     @Override
     @Transactional
     public void requestReset(String email) {
-        Masjid masjid = masjidRepository.findById(TenantContext.requireMasjidId()).orElse(null);
-        AdminUser admin = adminUserRepository.findByEmail(email).orElse(null);
-        if (masjid == null || admin == null || !admin.isActive()
-                || !membershipRepository.existsByAdminUserIdAndMasjidId(admin.getId(), masjid.getId())) {
-            log.info("Password reset requested for an email that is not an admin of this masjid");
+        AdminUser admin = adminUserRepository.findByEmail(email).filter(AdminUser::isActive).orElse(null);
+        if (admin == null) {
+            log.info("Password reset requested for an email that is not an active admin");
             return;
         }
+        // On a masjid's own address only its admins get a link; on the shared
+        // console any admin with an active masjid does.
+        List<Masjid> masjids = membershipRepository.findByAdminUserId(admin.getId()).stream()
+                .map(m -> masjidRepository.findById(m.getMasjidId()).orElse(null))
+                .filter(m -> m != null && m.isActive())
+                .filter(m -> TenantContext.currentMasjidId().map(m.getId()::equals).orElse(true))
+                .toList();
+        if (masjids.isEmpty()) {
+            log.info("Password reset requested for an admin with no active masjid here");
+            return;
+        }
+        Masjid masjid = masjids.size() == 1 ? masjids.get(0) : null;
+        String accountName = masjid != null ? masjid.getName() + " admin" : "Masjid Guide admin";
+
         String link = createLink(admin, masjid, PasswordResetToken.PURPOSE_RESET, RESET_VALIDITY);
-        emailService.send(admin.getEmail(), "Reset your " + masjid.getName() + " admin password",
+        emailService.send(admin.getEmail(), "Reset your " + accountName + " password",
                 """
                 Assalamu alaikum %s,
 
-                Someone asked to reset the password for your %s admin account.
+                Someone asked to reset the password for your %s account.
                 Choose a new password here (the link works for one hour):
 
                 %s
@@ -75,7 +92,7 @@ public class PasswordResetServiceImpl implements PasswordResetService {
                 If this wasn't you, ignore this email: your password stays the same.
 
                 Masjid Guide
-                """.formatted(admin.getFullName(), masjid.getName(), link));
+                """.formatted(admin.getFullName(), accountName, link));
     }
 
     @Override
@@ -134,7 +151,8 @@ public class PasswordResetServiceImpl implements PasswordResetService {
     }
 
     private String consoleUrl(Masjid masjid) {
-        return consoleUrlTemplate.replace("{slug}", masjid.getSlug()).replaceAll("/+$", "");
+        String url = masjid != null ? consoleUrlTemplate.replace("{slug}", masjid.getSlug()) : consoleUrlTemplate;
+        return url.replaceAll("/+$", "");
     }
 
     static String hash(String token) {

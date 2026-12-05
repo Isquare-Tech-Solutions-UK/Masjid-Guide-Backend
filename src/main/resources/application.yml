@@ -117,8 +117,9 @@ app:
     email: ${APP_BOOTSTRAP_STAFF_EMAIL:}
     password: ${APP_BOOTSTRAP_STAFF_PASSWORD:}
   links:
-    # Where a masjid's admins open the console; used in password and invitation emails.
-    console-url: ${APP_CONSOLE_URL:https://{slug}.masjidguide.com/admin}
+    # The shared admin console (admins land on their own masjid); used in
+    # password and invitation emails.
+    console-url: ${APP_CONSOLE_URL:https://admin.masjidguide.com}
   email:
     from: ${APP_EMAIL_FROM:Masjid Guide <no-reply@masjidguide.com>}
   s3:

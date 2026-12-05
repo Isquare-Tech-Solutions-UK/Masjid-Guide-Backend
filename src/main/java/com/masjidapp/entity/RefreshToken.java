@@ -39,6 +39,10 @@ public class RefreshToken {
     @JoinColumn(name = "admin_user_id", nullable = false)
     private AdminUser adminUser;
 
+    /** The masjid this session is for (the console is shared by every masjid). */
+    @Column(name = "masjid_id")
+    private UUID masjidId;
+
     @Column(name = "expires_at", nullable = false)
     private LocalDateTime expiresAt;
 

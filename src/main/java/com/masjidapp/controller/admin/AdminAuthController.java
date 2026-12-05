@@ -53,9 +53,9 @@ public class AdminAuthController {
 
     /**
      * POST /admin/auth/forgot-password
-     * Always answers the same, whether or not the email is an admin of this masjid.
+     * Always answers the same, whether or not the email is an admin.
      */
-    @Operation(summary = "Forgot Password", description = "Emails a one-hour reset link if the email belongs to an admin of this masjid. The answer is the same either way.")
+    @Operation(summary = "Forgot Password", description = "Emails a one-hour reset link if the email belongs to an admin. The answer is the same either way.")
     @PostMapping("/forgot-password")
     public ResponseEntity<ApiResponse<MessageResponse>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
         passwordResetService.requestReset(request.getEmail());
