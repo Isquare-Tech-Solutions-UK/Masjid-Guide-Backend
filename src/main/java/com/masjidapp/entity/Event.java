@@ -101,6 +101,10 @@ public class Event {
     @Column(name = "published_at")
     private LocalDateTime publishedAt;
 
+    /** When the 12-hour reminder went out; cleared when the event moves. */
+    @Column(name = "reminder_sent_at")
+    private LocalDateTime reminderSentAt;
+
     @Column(name = "cancelled_at")
     private LocalDateTime cancelledAt;
 
