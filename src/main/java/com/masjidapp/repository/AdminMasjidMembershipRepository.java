@@ -12,5 +12,9 @@ public interface AdminMasjidMembershipRepository extends JpaRepository<AdminMasj
 
     boolean existsByAdminUserIdAndMasjidId(UUID adminUserId, UUID masjidId);
 
+    List<AdminMasjidMembership> findByMasjidIdOrderByCreatedAtAsc(UUID masjidId);
+
+    java.util.Optional<AdminMasjidMembership> findByAdminUserIdAndMasjidId(UUID adminUserId, UUID masjidId);
+
     List<AdminMasjidMembership> findByAdminUserId(UUID adminUserId);
 }

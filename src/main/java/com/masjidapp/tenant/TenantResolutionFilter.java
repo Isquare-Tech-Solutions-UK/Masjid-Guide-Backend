@@ -171,7 +171,8 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
 
     private static final java.util.Set<String> ADMIN_PATHS_WITHOUT_MASJID = java.util.Set.of(
             "/admin/auth/login", "/admin/auth/refresh", "/admin/auth/logout",
-            "/admin/auth/forgot-password", "/admin/auth/reset-password", "/admin/auth/reset-password/check");
+            "/admin/auth/forgot-password", "/admin/auth/reset-password", "/admin/auth/reset-password/check",
+            "/admin/auth/confirm-email");
 
     private static boolean needsMasjid(String path) {
         if (ADMIN_PATHS_WITHOUT_MASJID.contains(path) || path.startsWith(TV_PAIRING_PATH)) {
