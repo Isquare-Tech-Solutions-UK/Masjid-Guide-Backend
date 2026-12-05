@@ -94,6 +94,12 @@ public class AdminEventController {
                         @Parameter(description = "Show in the app (default true)") @RequestParam(value = "showOnApp", required = false) Boolean showOnApp,
                         @Parameter(description = "Show on the masjid website (default true)") @RequestParam(value = "showOnWebsite", required = false) Boolean showOnWebsite,
                         @Parameter(description = "Show on the masjid TV (default true)") @RequestParam(value = "showOnTv", required = false) Boolean showOnTv,
+                        @Parameter(description = "Repeat: none (default), daily, weekly or monthly") @RequestParam(value = "repeat", required = false) String repeat,
+                        @Parameter(description = "Every N days, weeks or months (default 1, at most 12)") @RequestParam(value = "repeatInterval", required = false) Integer repeatInterval,
+                        @Parameter(description = "Weekly: days, e.g. MON,FRI (default the event's weekday, which must be included)") @RequestParam(value = "repeatDays", required = false) String repeatDays,
+                        @Parameter(description = "Monthly: date (the 15th, default) or weekday (the first Friday; the 5th means last)") @RequestParam(value = "repeatMonthlyBy", required = false) String repeatMonthlyBy,
+                        @Parameter(description = "Last day of the repeat, yyyy-MM-dd, at most two years ahead") @RequestParam(value = "repeatUntil", required = false) String repeatUntil,
+                        @Parameter(description = "Number of occurrences including the first, 2 to 200. With neither this nor repeatUntil it repeats until deleted") @RequestParam(value = "repeatCount", required = false) Integer repeatCount,
                         @Parameter(description = "Event Images") @RequestPart(value = "images", required = false) List<MultipartFile> images) {
 
                 log.info("Received request to create event. title={}, speaker={}, date={}",
@@ -111,6 +117,12 @@ public class AdminEventController {
                                 .showOnApp(showOnApp)
                                 .showOnWebsite(showOnWebsite)
                                 .showOnTv(showOnTv)
+                                .repeat(repeat)
+                                .repeatInterval(repeatInterval)
+                                .repeatDays(repeatDays)
+                                .repeatMonthlyBy(repeatMonthlyBy)
+                                .repeatUntil(repeatUntil)
+                                .repeatCount(repeatCount)
                                 .build();
                 validate(request);
 
@@ -204,6 +216,7 @@ public class AdminEventController {
                         @Parameter(description = "Show on the masjid website (default true)") @RequestParam(value = "showOnWebsite", required = false) Boolean showOnWebsite,
                         @Parameter(description = "Show on the masjid TV (default true)") @RequestParam(value = "showOnTv", required = false) Boolean showOnTv,
                         @Parameter(description = "New Images to replace old ones") @RequestPart(value = "images", required = false) List<MultipartFile> images,
+                        @Parameter(description = "Repeating event: also change every later occurrence. A new time moves each to that time on its own day") @RequestParam(value = "applyToFollowing", required = false, defaultValue = "false") boolean applyToFollowing,
                         HttpServletRequest httpRequest) {
 
                 log.info("Received request to update event. id={}, title={}", id, title);
@@ -220,6 +233,7 @@ public class AdminEventController {
                 request.setShowOnApp(showOnApp);
                 request.setShowOnWebsite(showOnWebsite);
                 request.setShowOnTv(showOnTv);
+                request.setApplyToFollowing(applyToFollowing);
                 validate(request);
 
                 String ipAddress = httpRequest.getRemoteAddr();
@@ -247,9 +261,10 @@ public class AdminEventController {
         @DeleteMapping("/{id}")
         @PreAuthorize("hasRole('admin') or hasRole('super_admin')")
         public ResponseEntity<ApiResponse<UUID>> deleteEvent(
-                        @Parameter(description = "UUID of the event", required = true) @PathVariable UUID id) {
-                log.info("Received request to delete event: {}", id);
-                eventService.deleteEvent(id, authRequestContainer.getAdminUser());
+                        @Parameter(description = "UUID of the event", required = true) @PathVariable UUID id,
+                        @Parameter(description = "Repeating event: also delete every later occurrence and stop the repeat") @RequestParam(value = "andFollowing", required = false, defaultValue = "false") boolean andFollowing) {
+                log.info("Received request to delete event: {}, andFollowing={}", id, andFollowing);
+                eventService.deleteEvent(id, authRequestContainer.getAdminUser(), andFollowing);
                 return ResponseEntity.ok(ApiResponse.success(id));
         }
 

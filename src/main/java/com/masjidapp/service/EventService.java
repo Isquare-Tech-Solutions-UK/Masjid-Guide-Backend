@@ -36,7 +36,12 @@ public interface EventService {
     /**
      * Delete a draft event.
      */
-    void deleteEvent(UUID eventId, AdminUser deletedBy);
+    default void deleteEvent(UUID eventId, AdminUser deletedBy) {
+        deleteEvent(eventId, deletedBy, false);
+    }
+
+    /** Soft-deletes an event; with {@code andFollowing}, also every later occurrence of its series, and ends the series. */
+    void deleteEvent(UUID eventId, AdminUser deletedBy, boolean andFollowing);
 
     /**
      * Change the status of an event.

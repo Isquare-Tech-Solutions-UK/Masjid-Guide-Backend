@@ -58,6 +58,7 @@ public class UpdateEventRequest {
 
     @io.swagger.v3.oas.annotations.media.Schema(description = "Show on the masjid TV (default true)")
     private Boolean showOnTv;
+
+    /** For an occurrence of a repeating event: true applies the change to it and every later occurrence. */
+    private boolean applyToFollowing;
 }
-
-
