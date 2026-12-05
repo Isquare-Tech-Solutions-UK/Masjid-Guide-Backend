@@ -299,6 +299,28 @@ public class AdminEventController {
 
                 return ResponseEntity.ok(ApiResponse.success(updated));
         }
+        /** Body of POST /admin/events/{id}/cancel. */
+        public record CancelRequest(
+                        @Schema(description = "Shown to members, at most 500 characters") String reason,
+                        @Schema(description = "Tell members with a push (default true; only for published events shown in the app)") Boolean notifyMembers,
+                        @Schema(description = "Repeating event: also cancel every later occurrence and stop the repeat") Boolean andFollowing) {
+        }
+
+        @Operation(summary = "Cancel Event", description = "Marks the event cancelled with an optional reason and, for a published event, sends one push to members. The event stays visible with status cancelled. 400 if it is already cancelled or has happened.")
+        @PostMapping("/{id}/cancel")
+        public ResponseEntity<ApiResponse<EventResponse>> cancelEvent(
+                        @Parameter(description = "UUID of the event", required = true) @PathVariable UUID id,
+                        @org.springframework.web.bind.annotation.RequestBody(required = false) CancelRequest body,
+                        HttpServletRequest httpRequest) {
+                CancelRequest request = body == null ? new CancelRequest(null, null, null) : body;
+                log.info("Received request to cancel event. id={}, andFollowing={}", id, request.andFollowing());
+                EventResponse cancelled = eventService.cancelEvent(id, request.reason(),
+                                !Boolean.FALSE.equals(request.notifyMembers()), Boolean.TRUE.equals(request.andFollowing()),
+                                authRequestContainer.getAdminUser(), httpRequest.getRemoteAddr(),
+                                httpRequest.getHeader("User-Agent"));
+                return ResponseEntity.ok(ApiResponse.success(cancelled));
+        }
+
         /**
          * POST /admin/events/{id}/notify
          * Send a push notification for a published event to all registered devices.

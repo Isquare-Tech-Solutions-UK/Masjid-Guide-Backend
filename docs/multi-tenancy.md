@@ -221,3 +221,20 @@ series' latest occurrence onto each new day, at the same time and length.
   event shows it any more.
 - Responses carry `repeat` (`seriesId`, `frequency`, `interval`, `days`,
   `monthlyBy`, `until`, `count`), null for a one-off event.
+
+## Cancelling an event (MG-186)
+
+`POST /admin/events/{id}/cancel` with an optional JSON body
+`{"reason": "...", "notifyMembers": true, "andFollowing": false}` marks the
+event `cancelled` with `cancelledAt` and `cancelReason` (at most 500
+characters). The event is kept. A published event shown in the app gets one
+push on the masjid's events topic: "Cancelled: {title}", with data
+`type=event_cancelled` and `id`. With `andFollowing` on an occurrence of a
+repeating event, it and every later occurrence are cancelled with one push,
+and the series ends. An event already cancelled, completed or over answers 400.
+
+Member lists leave cancelled events out unless `includeCancelled=true`, so
+apps that can't show the label yet are unaffected; `GET /member/events/{id}`
+shows the status and reason. Upcoming lists now come soonest first and past
+lists latest first. They were sorted by creation time, which put a repeating
+event's later occurrences first.
