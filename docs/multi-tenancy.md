@@ -85,9 +85,13 @@ Two layers, so one mistake does not leak data:
   and is not migrated: drop and recreate the database (or its `public`
   schema) before the first 2.0 deploy, or Flyway will refuse to start.
 - `DDL_AUTO` defaults to `validate`. Do not set it to `update`.
-- New settings: `APP_TENANCY_BASE_DOMAIN`, `APP_TENANCY_DEFAULT_SLUG`, and the
-  optional `APP_BOOTSTRAP_ADMIN_EMAIL` / `_PASSWORD` / `_MASJID_SLUG`, which
-  create a first admin on a fresh database.
+- **2.0 starts with no masjids.** Every masjid is created through staff
+  onboarding (below). V1 seeded "Masjid Abu Bakar"; V5 removes it again
+  wherever nothing has been published for it.
+- New settings: `APP_TENANCY_BASE_DOMAIN`, `APP_TENANCY_DEFAULT_SLUG` (empty
+  by default: requests that name no masjid are refused), and the optional
+  `APP_BOOTSTRAP_ADMIN_EMAIL` / `_PASSWORD` / `_MASJID_SLUG`, which add an
+  admin to a masjid that already exists (all three must be set).
 
 ## Storage and jobs
 

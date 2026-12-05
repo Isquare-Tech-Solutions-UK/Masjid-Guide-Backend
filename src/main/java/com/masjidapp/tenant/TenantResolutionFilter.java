@@ -145,7 +145,7 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
         }
     }
 
-    /** {@code abubakar.masjidguide.com} gives {@code abubakar}; anything else gives nothing. */
+    /** {@code alnoor.masjidguide.com} gives {@code alnoor}; anything else gives nothing. */
     Optional<String> slugFromHost(String host) {
         if (!StringUtils.hasText(host) || !StringUtils.hasText(properties.getBaseDomain())) {
             return Optional.empty();

@@ -30,8 +30,9 @@ app:
     master-key: REPLACE_WITH_openssl_rand_base64_32
 
 app.tenancy:
-  # Lets requests without X-Masjid-Id or a masjid subdomain use the seeded masjid.
-  default-slug: abubakar
+  # Lets requests without X-Masjid-Id or a masjid subdomain use this masjid
+  # (create it through staff onboarding first). Leave empty to refuse them.
+  default-slug: ""
 
 member:
   api:
