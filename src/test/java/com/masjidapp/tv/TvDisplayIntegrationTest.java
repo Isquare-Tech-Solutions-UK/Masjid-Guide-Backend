@@ -100,6 +100,38 @@ class TvDisplayIntegrationTest {
     }
 
     @Test
+    void eachScreenHasALayoutSetInTheAdminOrOnTheTv() throws Exception {
+        String screenToken = pairScreen("Main hall");
+        mvc.perform(member(post("/member/tv/heartbeat")).header("X-Screen-Token", screenToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.layout").value("classic"))
+                .andExpect(jsonPath("$.data.masjidName").value(masjid.getName()));
+
+        String id = data(get("/admin/tv")).at("/screens/0/id").asText();
+        JsonNode big = data(patch("/admin/tv/screens/" + id).contentType(MediaType.APPLICATION_JSON).content("{\"layout\":\"Big\"}"));
+        assertThat(big.at("/screens/0/layout").asText()).isEqualTo("big");
+        assertThat(big.at("/screens/0/name").asText()).isEqualTo("Main hall");
+        mvc.perform(admin(patch("/admin/tv/screens/" + id)).contentType(MediaType.APPLICATION_JSON).content("{\"layout\":\"huge\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.details.layout").exists());
+        mvc.perform(member(post("/member/tv/heartbeat")).header("X-Screen-Token", screenToken))
+                .andExpect(jsonPath("$.data.layout").value("big"));
+
+        // From the TV's own menu: syncs back to the admin.
+        mvc.perform(member(patch("/member/tv/screen")).header("X-Screen-Token", screenToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Women's hall\",\"layout\":\"classic\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("Women's hall"))
+                .andExpect(jsonPath("$.data.layout").value("classic"));
+        JsonNode after = data(get("/admin/tv"));
+        assertThat(after.at("/screens/0/name").asText()).isEqualTo("Women's hall");
+        assertThat(after.at("/screens/0/layout").asText()).isEqualTo("classic");
+        mvc.perform(member(patch("/member/tv/screen")).header("X-Screen-Token", "not-a-screen")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"layout\":\"big\"}"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void anEmergencyMessageCoversTheScreensUntilStopped() throws Exception {
         String screenToken = pairScreen();
         mvc.perform(admin(post("/admin/tv/emergency")).contentType(MediaType.APPLICATION_JSON)

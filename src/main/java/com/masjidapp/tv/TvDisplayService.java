@@ -33,6 +33,9 @@ import java.util.UUID;
 public class TvDisplayService {
 
     public static final Set<String> THEMES = Set.of("emerald", "midnight", "maroon", "teal", "daylight");
+    /** Screen layouts: Classic (clock, info panel, prayer table) or Big times (large prayer tiles). */
+    public static final Set<String> LAYOUTS = Set.of("classic", "big");
+    public static final String DEFAULT_LAYOUT = "classic";
     /** How long an emergency message can stay up; null means until an admin stops it. */
     public static final Set<Integer> EMERGENCY_MINUTES = Set.of(15, 30, 60, 120, 240);
 
@@ -51,7 +54,8 @@ public class TvDisplayService {
     }
 
     /** What a screen shows, sent back on every check-in so changes reach it within one check-in. */
-    public record ScreenDisplay(String name, String theme, Display display, Emergency emergency) {
+    public record ScreenDisplay(String name, String masjidName, String layout, String theme, Display display,
+                                Emergency emergency) {
     }
 
     @Transactional(readOnly = true)
@@ -64,7 +68,7 @@ public class TvDisplayService {
     public List<ChannelsOverview.Screen> screens() {
         LocalDateTime onlineSince = LocalDateTime.now(clock).minus(TvScreen.ONLINE_WINDOW);
         return screenRepository.findAllByOrderByPairedAtAsc().stream()
-                .map(t -> new ChannelsOverview.Screen(t.getId(), t.getName(), t.getPairedAt(), t.getLastSeenAt(),
+                .map(t -> new ChannelsOverview.Screen(t.getId(), t.getName(), layoutOf(t), t.getPairedAt(), t.getLastSeenAt(),
                         t.getLastSeenAt() != null && t.getLastSeenAt().isAfter(onlineSince)))
                 .toList();
     }
@@ -94,11 +98,28 @@ public class TvDisplayService {
     }
 
     @Transactional
-    public Overview renameScreen(UUID id, String name) {
-        TvScreen screen = screen(id);
-        screen.setName(name.trim());
-        screenRepository.save(screen);
+    public Overview updateScreen(UUID id, String name, String layout) {
+        update(screen(id), name, layout);
         return overview();
+    }
+
+    /** From the TV's own menu (05.01): the name and layout sync back to the admin. */
+    @Transactional
+    public ScreenDisplay updateScreen(TvScreen screen, String name, String layout) {
+        return display(update(screen, name, layout));
+    }
+
+    private TvScreen update(TvScreen screen, String name, String layout) {
+        if (name != null) {
+            if (name.isBlank()) throw MARequestException.forField("name", "Give the screen a name");
+            screen.setName(name.trim());
+        }
+        if (layout != null) {
+            String l = layout.trim().toLowerCase();
+            if (!LAYOUTS.contains(l)) throw MARequestException.forField("layout", "Pick Classic or Big times");
+            screen.setLayout(l);
+        }
+        return screenRepository.save(screen);
     }
 
     /** The TV's next check-in gets a 404 and it shows a pairing code again. */
@@ -143,9 +164,14 @@ public class TvDisplayService {
 
     /** For a screen's check-in: the current masjid's settings. */
     @Transactional(readOnly = true)
-    public ScreenDisplay display(String screenName) {
+    public ScreenDisplay display(TvScreen screen) {
         MasjidSettings s = settings();
-        return new ScreenDisplay(screenName, s.getTvTheme(), displayOf(s), emergencyOf(s));
+        return new ScreenDisplay(screen.getName(), s.getName(), layoutOf(screen), s.getTvTheme(), displayOf(s),
+                emergencyOf(s));
+    }
+
+    private static String layoutOf(TvScreen screen) {
+        return screen.getLayout() == null ? DEFAULT_LAYOUT : screen.getLayout();
     }
 
     private Display displayOf(MasjidSettings s) {

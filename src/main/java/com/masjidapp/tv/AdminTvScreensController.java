@@ -42,8 +42,9 @@ public class AdminTvScreensController {
     public record ThemeRequest(@NotBlank(message = "Pick a colour theme") String theme) {
     }
 
-    public record RenameRequest(@NotBlank(message = "Give the screen a name")
-                                @Size(max = 40, message = "Keep the name under 40 characters") String name) {
+    /** Either field may be left out to keep it. layout: classic or big. */
+    public record ScreenRequest(@Size(max = 40, message = "Keep the name under 40 characters") String name,
+                                String layout) {
     }
 
     /** @param minutes how long to show it (15, 30, 60, 120 or 240); null until stopped */
@@ -71,10 +72,11 @@ public class AdminTvScreensController {
         return ResponseEntity.ok(ApiResponse.success(displayService.updateTheme(r.theme())));
     }
 
-    @Operation(summary = "Rename a screen")
+    @Operation(summary = "Rename a screen or change its layout", description = "layout: classic or big")
     @PatchMapping("/screens/{id}")
-    public ResponseEntity<ApiResponse<TvDisplayService.Overview>> rename(@PathVariable UUID id, @Valid @RequestBody RenameRequest r) {
-        return ResponseEntity.ok(ApiResponse.success(displayService.renameScreen(id, r.name())));
+    public ResponseEntity<ApiResponse<TvDisplayService.Overview>> updateScreen(@PathVariable UUID id,
+                                                                             @Valid @RequestBody ScreenRequest r) {
+        return ResponseEntity.ok(ApiResponse.success(displayService.updateScreen(id, r.name(), r.layout())));
     }
 
     @Operation(summary = "Disconnect a screen", description = "The TV shows a pairing code again at its next check-in.")

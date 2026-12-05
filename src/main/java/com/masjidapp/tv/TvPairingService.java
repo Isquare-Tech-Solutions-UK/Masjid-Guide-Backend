@@ -134,11 +134,23 @@ public class TvPairingService {
      */
     @Transactional
     public TvDisplayService.ScreenDisplay heartbeat(String screenToken) {
-        TvScreen screen = screenRepository.findByTokenHash(hash(screenToken == null ? "" : screenToken))
-                .orElseThrow(() -> new ResourceNotFoundException("This screen isn't connected any more. Show a new code."));
+        TvScreen screen = screenByToken(screenToken);
         screen.setLastSeenAt(now());
         screenRepository.save(screen);
-        return displayService.display(screen.getName());
+        return displayService.display(screen);
+    }
+
+    /** The TV's own menu changes its name or layout (null leaves a field as it is). */
+    @Transactional
+    public TvDisplayService.ScreenDisplay updateScreen(String screenToken, String name, String layout) {
+        TvScreen screen = screenByToken(screenToken);
+        screen.setLastSeenAt(now());
+        return displayService.updateScreen(screen, name, layout);
+    }
+
+    private TvScreen screenByToken(String screenToken) {
+        return screenRepository.findByTokenHash(hash(screenToken == null ? "" : screenToken))
+                .orElseThrow(() -> new ResourceNotFoundException("This screen isn't connected any more. Show a new code."));
     }
 
     /** Accepts what people type: lower case, spaces, dots or dashes. */
