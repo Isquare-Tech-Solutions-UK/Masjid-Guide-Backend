@@ -233,9 +233,9 @@ push on the masjid's events topic: "Cancelled: {title}", with data
 repeating event, it and every later occurrence are cancelled with one push,
 and the series ends. An event already cancelled, completed or over answers 400.
 
-Member lists leave cancelled events out unless `includeCancelled=true`, so
-apps that can't show the label yet are unaffected; `GET /member/events/{id}`
-shows the status and reason. Upcoming lists now come soonest first and past
+Member lists include events cancelled after publishing, with their status and
+reason (`includeCancelled=false` leaves them out); `GET /member/events/{id}`
+shows them too. Upcoming lists now come soonest first and past
 lists latest first. They were sorted by creation time, which put a repeating
 event's later occurrences first.
 
@@ -245,7 +245,8 @@ A Friday can have up to five Jumu'ah slots,
 `[{"khutbah":"12:45","jamah":"13:15","label":"English"}, ...]`: Jama'ah is
 required, khutbah and a label (at most 40 characters) are optional. Slots are
 checked and sorted by Jama'ah on every prayer-times write, and only Fridays may
-have them (the CSV import drops them from other days, since many timetables
+have them. `begins` is accepted as another name for `khutbah` (the console
+sent it before). The CSV import drops them from other days, since many timetables
 repeat the columns on every row).
 
 `GET/PUT /admin/settings/jumuah` holds the masjid's standing times

@@ -19,6 +19,8 @@ class JumuahSlotsTest {
     void tidiesAndSortsByJamaah() throws Exception {
         assertThat(slots("[{\"jamah\":\"14:00\",\"label\":\" Arabic \"},{\"khutbah\":\"9:30\",\"jamah\":\"13:00\"}]").toString())
                 .isEqualTo("[{\"khutbah\":\"09:30\",\"jamah\":\"13:00\"},{\"jamah\":\"14:00\",\"label\":\"Arabic\"}]");
+        assertThat(slots("[{\"begins\":\"12:30\",\"jamah\":\"13:00\"}]").toString())
+                .isEqualTo("[{\"khutbah\":\"12:30\",\"jamah\":\"13:00\"}]");
         assertThat(slots("[]")).isNull();
         assertThat(JumuahSlots.normalise(null)).isNull();
     }
