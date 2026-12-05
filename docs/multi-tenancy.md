@@ -247,7 +247,7 @@ required, khutbah and a label (at most 40 characters) are optional. Slots are
 checked and sorted by Jama'ah on every prayer-times write, and only Fridays may
 have them. `begins` is accepted as another name for `khutbah` (the console
 sent it before). The CSV import drops them from other days, since many timetables
-repeat the columns on every row).
+repeat the columns on every row.
 
 `GET/PUT /admin/settings/jumuah` holds the masjid's standing times
 (`masjids.jumuah_times`, `{"slots": [...]}`), used for any Friday whose own
