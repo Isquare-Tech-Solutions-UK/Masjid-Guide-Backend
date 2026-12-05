@@ -2,6 +2,7 @@ package com.masjidapp.config;
 
 import com.masjidapp.security.JwtAuthenticationFilter;
 import com.masjidapp.security.MemberApiKeyFilter;
+import com.masjidapp.tenant.TenantResolutionFilter;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -37,6 +38,7 @@ public class SecurityConfig {
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final UserDetailsService userDetailsService;
     private final MemberApiKeyFilter memberApiKeyFilter;
+    private final TenantResolutionFilter tenantResolutionFilter;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -77,6 +79,8 @@ public class SecurityConfig {
                 .addFilterBefore(memberApiKeyFilter, UsernamePasswordAuthenticationFilter.class)
                 // Then handle JWT auth for /admin/** paths
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                // Then pick the masjid (needs the token's masjid claim from the JWT filter)
+                .addFilterAfter(tenantResolutionFilter, JwtAuthenticationFilter.class)
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((request, response, authException) -> {
                             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);

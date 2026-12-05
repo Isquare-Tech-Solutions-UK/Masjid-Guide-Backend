@@ -27,12 +27,22 @@ services:
       - SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/masjid_app
       - SPRING_DATASOURCE_USERNAME=${DB_USERNAME:-postgres}
       - SPRING_DATASOURCE_PASSWORD=${DB_PASSWORD:-postgres}
-      # Flyway owns the schema (spring.flyway.enabled=true), so `validate` is
-      # the correct long-term setting. Left as `update` because that is what the
-      # live database has been running under and the schema may have drifted —
-      # switching to validate could stop the app booting. Set DDL_AUTO=validate
-      # once you have confirmed the schema matches the migrations.
-      - SPRING_JPA_HIBERNATE_DDL_AUTO=${DDL_AUTO:-update}
+      # Flyway owns the schema. 2.0 starts from a fresh multi-tenant baseline, so
+      # Hibernate only validates it. `update` must not be used: it would add
+      # columns behind Flyway's back and cannot create the row-level security.
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=${DDL_AUTO:-validate}
+      # DB_USERNAME must NOT be a Postgres superuser: superusers skip row-level
+      # security, which is the database's own guard between masjids.
+
+      # Multi-tenancy. {slug}.APP_TENANCY_BASE_DOMAIN picks the masjid; clients
+      # can also send X-Masjid-Id. DEFAULT_SLUG serves requests that name no
+      # masjid (1.0 app builds); leave empty to refuse them.
+      - APP_TENANCY_BASE_DOMAIN=${APP_TENANCY_BASE_DOMAIN:-masjidguide.com}
+      - APP_TENANCY_DEFAULT_SLUG=${APP_TENANCY_DEFAULT_SLUG:-}
+      # Optional first admin for a fresh database (only created if missing).
+      - APP_BOOTSTRAP_ADMIN_EMAIL=${APP_BOOTSTRAP_ADMIN_EMAIL:-}
+      - APP_BOOTSTRAP_ADMIN_PASSWORD=${APP_BOOTSTRAP_ADMIN_PASSWORD:-}
+      - APP_BOOTSTRAP_ADMIN_MASJID_SLUG=${APP_BOOTSTRAP_ADMIN_MASJID_SLUG:-abubakar}
       - SERVER_PORT=8080
 
       - MINIO_ENDPOINT=${MINIO_ENDPOINT}

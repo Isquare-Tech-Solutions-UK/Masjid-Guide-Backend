@@ -2,6 +2,7 @@ package com.masjidapp.controller.stripe;
 
 import com.masjidapp.exception.MARequestException;
 import com.masjidapp.repository.SettingsRepository;
+import com.masjidapp.tenant.TenantContext;
 import com.masjidapp.service.impl.StripeWebhookServiceImpl;
 import com.stripe.exception.EventDataObjectDeserializationException;
 import com.stripe.exception.SignatureVerificationException;
@@ -35,13 +36,15 @@ public class StripeWebhookController {
     private final StripeWebhookServiceImpl stripeWebhookServiceImpl;
     private final SettingsRepository settingsRepository;
 
-    @PostMapping
+    // /webhooks/stripe/{masjidId} is the 2.0 endpoint each masjid registers in its
+    // own Stripe dashboard; TenantResolutionFilter reads the masjid from the path.
+    // The bare path still works through app.tenancy.default-slug.
+    @PostMapping({"", "/{masjidId}"})
     @ResponseStatus(HttpStatus.OK)
     public ResponseEntity<Map<String, Boolean>> stripeNotification(@RequestBody String request,
                                                                   @RequestHeader("Stripe-Signature") String stripeSignature) throws EventDataObjectDeserializationException {
         // The signing secret belongs to the charity's own Stripe account (stored encrypted).
-        String signingSecret = settingsRepository.findAll().stream()
-                .findFirst()
+        String signingSecret = settingsRepository.findByMasjidId(TenantContext.requireMasjidId())
                 .map(s -> s.getStripeWebhookSecret())
                 .orElse(null);
         if (signingSecret == null) {
