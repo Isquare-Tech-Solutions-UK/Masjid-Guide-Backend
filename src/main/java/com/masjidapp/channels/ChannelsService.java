@@ -8,16 +8,13 @@ import com.masjidapp.push.DeviceRepository;
 import com.masjidapp.repository.MasjidRepository;
 import com.masjidapp.repository.SettingsRepository;
 import com.masjidapp.tenant.TenantContext;
-import com.masjidapp.tv.TvScreen;
-import com.masjidapp.tv.TvScreenRepository;
+import com.masjidapp.tv.TvDisplayService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Clock;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
 
@@ -34,8 +31,7 @@ public class ChannelsService {
     private final SettingsRepository settingsRepository;
     private final MasjidRepository masjidRepository;
     private final DeviceRepository deviceRepository;
-    private final TvScreenRepository screenRepository;
-    private final Clock clock;
+    private final TvDisplayService tvDisplayService;
 
     @Value("${app.links.public-api-url:https://api.masjidguide.com/api/v1}")
     private String publicApiUrl;
@@ -49,11 +45,7 @@ public class ChannelsService {
         Masjid masjid = masjid();
         String appName = appNameOf(s);
         String link = shareLink(masjid);
-        LocalDateTime onlineSince = LocalDateTime.now(clock).minus(TvScreen.ONLINE_WINDOW);
-        List<ChannelsOverview.Screen> screens = screenRepository.findAllByOrderByPairedAtAsc().stream()
-                .map(t -> new ChannelsOverview.Screen(t.getId(), t.getName(), t.getPairedAt(), t.getLastSeenAt(),
-                        t.getLastSeenAt() != null && t.getLastSeenAt().isAfter(onlineSince)))
-                .toList();
+        List<ChannelsOverview.Screen> screens = tvDisplayService.screens();
         return new ChannelsOverview(
                 new ChannelsOverview.App(appName, s.getBrandColour(), s.getAppStatus(), deviceRepository.count(),
                         s.getAppStoreUrl(), s.getPlayStoreUrl(),

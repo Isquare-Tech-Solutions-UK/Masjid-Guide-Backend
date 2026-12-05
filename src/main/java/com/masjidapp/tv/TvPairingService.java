@@ -48,6 +48,7 @@ public class TvPairingService {
 
     private final TvPairingRepository pairingRepository;
     private final TvScreenRepository screenRepository;
+    private final TvDisplayService displayService;
     private final MasjidRepository masjidRepository;
     private final Clock clock;
 
@@ -121,21 +122,17 @@ public class TvPairingService {
         return MasjidRef.of(masjid);
     }
 
-    /** What a screen learns when it checks in: its name. */
-    public record Heartbeat(String name) {
-    }
-
     /**
      * A paired TV checks in with the token it paired with. Answers 404 when the
      * screen was removed, so the TV goes back to showing a pairing code.
      */
     @Transactional
-    public Heartbeat heartbeat(String screenToken) {
+    public TvDisplayService.ScreenDisplay heartbeat(String screenToken) {
         TvScreen screen = screenRepository.findByTokenHash(hash(screenToken == null ? "" : screenToken))
                 .orElseThrow(() -> new ResourceNotFoundException("This screen isn't connected any more. Show a new code."));
         screen.setLastSeenAt(now());
         screenRepository.save(screen);
-        return new Heartbeat(screen.getName());
+        return displayService.display(screen.getName());
     }
 
     /** Accepts what people type: lower case, spaces, dots or dashes. */

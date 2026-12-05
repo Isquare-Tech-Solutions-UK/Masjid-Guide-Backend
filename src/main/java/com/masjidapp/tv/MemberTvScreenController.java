@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** A paired TV checks in so the admin can see it's online. */
+/** A paired TV checks in so the admin can see it's online, and learns its theme and any emergency message. */
 @RestController
 @RequestMapping("/member/tv")
 @RequiredArgsConstructor
@@ -25,10 +25,11 @@ public class MemberTvScreenController {
     private final TvPairingService pairingService;
 
     @Operation(summary = "Screen check-in",
-            description = "Send every few minutes with X-Masjid-Id and the pairing poll token in X-Screen-Token. "
+            description = "Send every 10 seconds with X-Masjid-Id and the pairing poll token in X-Screen-Token. "
+                    + "Answers the screen's name, colour theme, what to show and any emergency message. "
                     + "404 means the screen was removed: show a pairing code again.")
     @PostMapping("/heartbeat")
-    public ResponseEntity<ApiResponse<TvPairingService.Heartbeat>> heartbeat(
+    public ResponseEntity<ApiResponse<TvDisplayService.ScreenDisplay>> heartbeat(
             @RequestHeader(value = SCREEN_TOKEN_HEADER, required = false) String screenToken) {
         return ResponseEntity.ok(ApiResponse.success(pairingService.heartbeat(screenToken)));
     }
