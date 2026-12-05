@@ -36,6 +36,7 @@ public class EventReminderService {
 
     private final EventRepository eventRepository;
     private final FcmService fcmService;
+    private final com.masjidapp.adminnotifications.AdminNotificationService adminNotifications;
 
     /** Sends the reminders due at {@code now} (the masjid's local time). Returns how many were pushed. */
     @Transactional
@@ -52,6 +53,9 @@ public class EventReminderService {
                     fcmService.sendToTopic(PushTopic.EVENTS.forCurrentMasjid(), event.getTitle(), body(event, now),
                             data(event));
                     sent++;
+                    adminNotifications.record(com.masjidapp.adminnotifications.AdminNotificationService.REMINDER_SENT,
+                            "Reminder sent for " + event.getTitle(),
+                            "Members with event alerts on were reminded: " + body(event, now) + ".", event.getId());
                 } catch (RuntimeException e) {
                     // Marked anyway: a retry every few minutes would spam if FCM half-works.
                     log.error("Event reminder failed. eventId={}, error={}", event.getId(), e.getMessage(), e);
