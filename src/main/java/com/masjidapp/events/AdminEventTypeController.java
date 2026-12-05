@@ -24,6 +24,7 @@ import java.util.List;
 public class AdminEventTypeController {
 
     private final EventTypeService eventTypeService;
+    private final com.masjidapp.quicksettings.QuickSettingsService quickSettingsService;
 
     public record EventTypes(@Schema(description = "At most 10, each at most 20 characters, no two the same") List<String> types) {
     }
@@ -31,10 +32,10 @@ public class AdminEventTypeController {
     public record NewEventType(@Schema(description = "The type to add, at most 20 characters") String name) {
     }
 
-    @Operation(summary = "Event types", description = "The masjid's event types, in order. A masjid that never set them gets the defaults.")
+    @Operation(summary = "Event types", description = "The masjid's event types that are switched on, in order (the event form's Type list). A masjid that never set them gets the defaults.")
     @GetMapping
     public ResponseEntity<ApiResponse<EventTypes>> get() {
-        return ResponseEntity.ok(ApiResponse.success(new EventTypes(eventTypeService.list())));
+        return ResponseEntity.ok(ApiResponse.success(new EventTypes(quickSettingsService.activeEventTypes())));
     }
 
     @Operation(summary = "Set event types", description = "Replaces the list. An empty list goes back to the defaults. Events keep the type they have.")

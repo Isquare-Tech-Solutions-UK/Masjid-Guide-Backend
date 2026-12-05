@@ -42,6 +42,11 @@ public class AppMetaData {
     @Column(nullable = false, length = 255)
     private String value;
 
+    /** Off: kept, but not offered (campaign categories in Quick settings). */
+    @Column(nullable = false)
+    @Builder.Default
+    private boolean enabled = true;
+
     @Column(name = "created_at")
     private Instant createdAt;
 

@@ -68,6 +68,12 @@ public class Masjid {
     @Column(name = "event_types", columnDefinition = "jsonb")
     private com.fasterxml.jackson.databind.JsonNode eventTypes;
 
+
+    /** Event types switched off in Quick settings: kept on old events, not offered. */
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "hidden_event_types", columnDefinition = "jsonb")
+    private com.fasterxml.jackson.databind.JsonNode hiddenEventTypes;
+
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 
