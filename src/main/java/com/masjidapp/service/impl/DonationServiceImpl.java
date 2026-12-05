@@ -71,7 +71,8 @@ public class DonationServiceImpl implements DonationService {
 
             Donation saved = donationRepository.save(donation);
             Map<String, String> paymentInfo = stripeService.createPaymentIntent(
-                    saved.getId(), campaignId, campaign.getTitle(), secretKey, saved.getAmount(), coverFee);
+                    saved.getId(), campaignId, campaign.getTitle(), secretKey, saved.getAmount(), coverFee,
+                    donationCreateRequest.getDonorEmail());
 
             saved.setStripePaymentIntentId(paymentInfo.get("paymentIntentId"));
             saved.setCurrency(paymentInfo.get("currency"));

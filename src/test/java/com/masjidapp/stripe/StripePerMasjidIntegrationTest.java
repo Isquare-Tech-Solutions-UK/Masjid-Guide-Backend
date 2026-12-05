@@ -147,7 +147,9 @@ class StripePerMasjidIntegrationTest {
         String path = "/member/stripe/donation-options";
         mvc.perform(get(path).servletPath(path).header("X-API-KEY", "test-member-key").header(TenantResolutionFilter.HEADER, masjid.getSlug()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.anonymous").value(false));
+                .andExpect(jsonPath("$.data.anonymous").value(false))
+                .andExpect(jsonPath("$.data.feePercent").value(0.015))
+                .andExpect(jsonPath("$.data.feeFixed").value(0.20));
     }
 
     @Test

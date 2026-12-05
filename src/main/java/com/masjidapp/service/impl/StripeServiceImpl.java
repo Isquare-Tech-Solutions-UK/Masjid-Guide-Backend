@@ -31,9 +31,11 @@ public class StripeServiceImpl {
      * Creates a PaymentIntent directly on the charity's own Stripe account. The donor always
      * covers Stripe's processing fee (mandatory gross-up), so the charity receives the full
      * donation amount. Returns the data the mobile app needs to present the Stripe Payment Sheet.
+     * A non-blank {@code receiptEmail} becomes the PaymentIntent's receipt email.
      */
     public Map<String, String> createPaymentIntent(UUID donationId, String campaignId, String campaignTitle,
-                                                    String secretKey, BigDecimal donationAmount, boolean coverFee) throws StripeException {
+                                                    String secretKey, BigDecimal donationAmount, boolean coverFee,
+                                                    String receiptEmail) throws StripeException {
 
         // Gross-up so the charity nets exactly the donation amount:
         //   total = (donationAmount + fixedFee) / (1 - percentFee)
@@ -58,7 +60,7 @@ public class StripeServiceImpl {
                 .setIdempotencyKey("pi_donation_" + donationId)
                 .build();
 
-        PaymentIntentCreateParams params = PaymentIntentCreateParams.builder()
+        PaymentIntentCreateParams.Builder builder = PaymentIntentCreateParams.builder()
                 .setAmount(amountInPence)
                 .setCurrency("gbp")
                 .setDescription(campaignTitle)
@@ -71,8 +73,12 @@ public class StripeServiceImpl {
                 .putMetadata("campaignId", campaignId)
                 .putMetadata("campaignTitle", campaignTitle)
                 .putMetadata("donationAmount", donationAmount.toString())
-                .putMetadata("processingFee", processingFee.toString())
-                .build();
+                .putMetadata("processingFee", processingFee.toString());
+        // Stripe emails its receipt to this address once the payment succeeds.
+        if (receiptEmail != null && !receiptEmail.isBlank()) {
+            builder.setReceiptEmail(receiptEmail.trim());
+        }
+        PaymentIntentCreateParams params = builder.build();
 
         PaymentIntent paymentIntent = PaymentIntent.create(params, requestOptions);
         log.info("PaymentIntent created: {} for donation {}", paymentIntent.getId(), donationId);
