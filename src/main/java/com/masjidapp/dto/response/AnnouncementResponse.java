@@ -25,6 +25,8 @@ public class AnnouncementResponse {
     private LocalDateTime notificationSentAt;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    /** Admin only: how many app installs opened it. */
+    private Long readCount;
 
     public static AnnouncementResponse fromEntity(Announcement announcement) {
         if (announcement == null) return null;

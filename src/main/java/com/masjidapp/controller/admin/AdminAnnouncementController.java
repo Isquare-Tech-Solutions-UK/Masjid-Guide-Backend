@@ -35,7 +35,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDateTime;
+import com.masjidapp.push.PushService;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -49,6 +51,7 @@ public class AdminAnnouncementController {
 
     private final AnnouncementService announcementService;
     private final AuthRequestContainer authRequestContainer;
+    private final PushService pushService;
 
     @Operation(summary = "Create Announcement", description = "Create a new announcement.")
     @ApiResponses(value = {
@@ -86,7 +89,7 @@ public class AdminAnnouncementController {
                 status, startDate, endDate, search, pageable);
 
         Map<String, Object> data = new HashMap<>();
-        data.put("content", pageResult.getContent());
+        data.put("content", withReadCounts(pageResult.getContent()));
         data.put("pagination", buildPagination(pageResult));
 
         return ResponseEntity.ok(ApiResponse.success(data));
@@ -100,7 +103,7 @@ public class AdminAnnouncementController {
 
         AnnouncementResponse response = announcementService.getAnnouncementById(id);
 
-        return ResponseEntity.ok(ApiResponse.success(response));
+        return ResponseEntity.ok(ApiResponse.success(withReadCounts(List.of(response)).get(0)));
     }
 
     @Operation(summary = "Update Announcement", description = "Update announcement details. Cannot change status from sent to another state.")
@@ -179,6 +182,14 @@ public class AdminAnnouncementController {
         result.put("announcementId", id);
 
         return ResponseEntity.ok(ApiResponse.success(result));
+    }
+
+    /** Adds how many app installs opened each announcement ("read by N people"). */
+    private List<AnnouncementResponse> withReadCounts(List<AnnouncementResponse> announcements) {
+        Map<UUID, Long> counts = pushService.readCounts(
+                announcements.stream().map(AnnouncementResponse::getId).toList());
+        announcements.forEach(a -> a.setReadCount(counts.getOrDefault(a.getId(), 0L)));
+        return announcements;
     }
 
     private Map<String, Object> buildPagination(Page<?> page) {
