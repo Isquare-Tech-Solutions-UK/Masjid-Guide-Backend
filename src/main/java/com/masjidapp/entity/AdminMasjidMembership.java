@@ -43,6 +43,10 @@ public class AdminMasjidMembership {
     @Column(name = "invited_by")
     private UUID invitedBy;
 
+    /** Notifications newer than this are unread for this admin at this masjid. */
+    @Column(name = "notifications_read_at")
+    private LocalDateTime notificationsReadAt;
+
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 

@@ -36,6 +36,7 @@ public class DonationServiceImpl implements DonationService {
     private final CampaignRepository campaignRepository;
     private final SettingsRepository settingsRepository;
     private final StripeServiceImpl stripeService;
+    private final com.masjidapp.adminnotifications.AdminNotificationService adminNotifications;
 
     @Override
     @Transactional
@@ -115,6 +116,29 @@ public class DonationServiceImpl implements DonationService {
                 amount
         );
         closeIfGoalReached(UUID.fromString(campaignId));
+        noteMilestone(UUID.fromString(campaignId));
+    }
+
+    /** Tells the admins once when a campaign passes half its goal, and once when it reaches it. */
+    private void noteMilestone(UUID campaignId) {
+        campaignRepository.findById(campaignId).ifPresent(campaign -> {
+            BigDecimal goal = campaign.getGoalAmount();
+            if (goal == null || goal.signum() <= 0) {
+                return;
+            }
+            BigDecimal raised = donationRepository.sumCompletedAmountsByCampaignId(campaignId);
+            String money = "£" + raised.setScale(0, java.math.RoundingMode.DOWN).toPlainString()
+                    + " of £" + goal.setScale(0, java.math.RoundingMode.DOWN).toPlainString();
+            if (raised.compareTo(goal) >= 0) {
+                adminNotifications.recordOnce(com.masjidapp.adminnotifications.AdminNotificationService.CAMPAIGN_MILESTONE,
+                        campaign.getTitle() + " reached its goal",
+                        money + " raised. Thank your donors with an announcement.", campaignId);
+            } else if (raised.multiply(BigDecimal.valueOf(2)).compareTo(goal) >= 0) {
+                adminNotifications.recordOnce(com.masjidapp.adminnotifications.AdminNotificationService.CAMPAIGN_MILESTONE,
+                        campaign.getTitle() + " is halfway there",
+                        money + " raised so far.", campaignId);
+            }
+        });
     }
 
     /** A campaign set to close on its goal stops taking gifts once completed donations reach it. */
