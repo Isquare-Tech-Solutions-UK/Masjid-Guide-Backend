@@ -33,4 +33,12 @@ public interface AnnouncementService {
      * - Returns the number of devices successfully notified (1 for topic sends).
      */
     int notifyAnnouncement(UUID announcementId);
+
+    /**
+     * Sends every scheduled announcement of the current masjid that is due at
+     * {@code now} (the masjid's local wall-clock time): marks it sent and pushes it.
+     *
+     * @return how many were sent
+     */
+    int sendDueScheduledAnnouncements(LocalDateTime now);
 }

@@ -9,6 +9,7 @@ import com.masjidapp.exception.ResourceNotFoundException;
 import com.masjidapp.repository.SettingsRepository;
 import com.masjidapp.service.SettingsService;
 import com.masjidapp.service.StripeKeyService;
+import com.masjidapp.tenant.TenantContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -23,8 +24,8 @@ public class SettingsServiceImpl implements SettingsService {
     private final StripeKeyService stripeKeyService;
 
     private MasjidSettings getSettingsEntity() {
-        return settingsRepository.findAll().stream()
-                .findFirst()
+        // Hibernate limits this to the current masjid's row (one per masjid).
+        return settingsRepository.findByMasjidId(TenantContext.requireMasjidId())
                 .orElseThrow(() -> new ResourceNotFoundException("Masjid settings not found"));
     }
 

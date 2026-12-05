@@ -1,6 +1,7 @@
 package com.masjidapp.service.impl;
 
 import com.masjidapp.repository.SettingsRepository;
+import com.masjidapp.tenant.TenantContext;
 import com.masjidapp.service.DonationService;
 import com.stripe.exception.StripeException;
 import com.stripe.model.BalanceTransaction;
@@ -75,8 +76,7 @@ public class StripeWebhookServiceImpl {
 
     private void fetchAndStoreActualFee(PaymentIntent paymentIntent, String donationId) {
         try {
-            String secretKey = settingsRepository.findAll().stream()
-                    .findFirst()
+            String secretKey = settingsRepository.findByMasjidId(TenantContext.requireMasjidId())
                     .map(s -> s.getStripeSecretKey())
                     .orElse(null);
 

@@ -95,6 +95,16 @@ minio:
   secure: ${MINIO_SECURE:false}
 
 app:
+  # Multi-tenancy: see com.masjidapp.tenant.TenancyProperties.
+  tenancy:
+    base-domain: ${APP_TENANCY_BASE_DOMAIN:masjidguide.com}
+    default-slug: ${APP_TENANCY_DEFAULT_SLUG:}
+  scheduler:
+    enabled: ${APP_SCHEDULER_ENABLED:true}
+  bootstrap-admin:
+    email: ${APP_BOOTSTRAP_ADMIN_EMAIL:}
+    password: ${APP_BOOTSTRAP_ADMIN_PASSWORD:}
+    masjid-slug: ${APP_BOOTSTRAP_ADMIN_MASJID_SLUG:abubakar}
   s3:
     # Retained only so pre-migration image URLs stored in the DB can still be
     # recognized and deleted; these are not used for new uploads.

@@ -11,6 +11,7 @@ import com.masjidapp.exception.ResourceNotFoundException;
 import com.masjidapp.repository.CampaignRepository;
 import com.masjidapp.repository.DonationRepository;
 import com.masjidapp.repository.SettingsRepository;
+import com.masjidapp.tenant.TenantContext;
 import com.masjidapp.service.DonationService;
 import com.stripe.exception.StripeException;
 import lombok.RequiredArgsConstructor;
@@ -38,7 +39,7 @@ public class DonationServiceImpl implements DonationService {
     @Override
     @Transactional
     public Map<String, String> donateToCampaign(String campaignId, DonationCreateRequest donationCreateRequest) {
-        MasjidSettings settings = settingsRepository.findAll().stream().findFirst()
+        MasjidSettings settings = settingsRepository.findByMasjidId(TenantContext.requireMasjidId())
                 .orElseThrow(() -> new MARequestException("Masjid settings not configured"));
         String secretKey = settings.getStripeSecretKey();
         String publishableKey = settings.getStripePublishableKey();
@@ -150,7 +151,7 @@ public class DonationServiceImpl implements DonationService {
 
         String paymentIntentId = donation.getStripePaymentIntentId();
         if (paymentIntentId != null) {
-            String secretKey = settingsRepository.findAll().stream().findFirst()
+            String secretKey = settingsRepository.findByMasjidId(TenantContext.requireMasjidId())
                     .map(MasjidSettings::getStripeSecretKey)
                     .orElse(null);
             if (secretKey != null) {

@@ -10,10 +10,12 @@ import com.masjidapp.entity.RefreshToken;
 import com.masjidapp.exception.InvalidCredentialsException;
 import com.masjidapp.exception.ResourceNotFoundException;
 import com.masjidapp.exception.TokenExpiredException;
+import com.masjidapp.repository.AdminMasjidMembershipRepository;
 import com.masjidapp.repository.AdminUserRepository;
 import com.masjidapp.repository.RefreshTokenRepository;
 import com.masjidapp.security.JwtTokenProvider;
 import com.masjidapp.service.AuthService;
+import com.masjidapp.tenant.TenantContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -39,6 +41,7 @@ public class AuthServiceImpl implements AuthService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final JwtTokenProvider jwtTokenProvider;
     private final PasswordEncoder passwordEncoder;
+    private final AdminMasjidMembershipRepository membershipRepository;
 
     @Override
     @Transactional
@@ -72,6 +75,11 @@ public class AuthServiceImpl implements AuthService {
             throw new InvalidCredentialsException("Invalid email or password");
         }
 
+        // The admin must belong to the masjid this login is for (from the subdomain
+        // or X-Masjid-Id). Same message as a wrong password: don't reveal which
+        // masjids an email belongs to.
+        UUID masjidId = requireMembership(adminUser, "Invalid email or password");
+
         // Create UserDetails for token generation
         UserDetails userDetails = User.builder()
                 .username(adminUser.getEmail())
@@ -80,7 +88,7 @@ public class AuthServiceImpl implements AuthService {
                 .build();
 
         // Generate tokens
-        String accessToken = jwtTokenProvider.generateAccessToken(userDetails);
+        String accessToken = jwtTokenProvider.generateAccessToken(userDetails, masjidId);
         String refreshTokenString = jwtTokenProvider.generateRefreshToken(userDetails);
 
         // Save refresh token to database
@@ -117,6 +125,8 @@ public class AuthServiceImpl implements AuthService {
             throw new InvalidCredentialsException("Account is deactivated");
         }
 
+        UUID masjidId = requireMembership(adminUser, "Invalid or expired refresh token");
+
         // Create UserDetails for token generation
         UserDetails userDetails = User.builder()
                 .username(adminUser.getEmail())
@@ -125,7 +135,7 @@ public class AuthServiceImpl implements AuthService {
                 .build();
 
         // Generate new access token
-        String newAccessToken = jwtTokenProvider.generateAccessToken(userDetails);
+        String newAccessToken = jwtTokenProvider.generateAccessToken(userDetails, masjidId);
 
         log.debug("Access token refreshed for user: {}", adminUser.getEmail());
 
@@ -177,6 +187,16 @@ public class AuthServiceImpl implements AuthService {
         refreshTokenRepository.revokeAllTokensByUserId(userId, LocalDateTime.now());
 
         log.info("Password changed for user: {}", userId);
+    }
+
+    private UUID requireMembership(AdminUser adminUser, String message) {
+        UUID masjidId = TenantContext.currentMasjidId()
+                .orElseThrow(() -> new InvalidCredentialsException(message));
+        if (!membershipRepository.existsByAdminUserIdAndMasjidId(adminUser.getId(), masjidId)) {
+            log.warn("Admin {} tried to sign in to masjid {} without a membership", adminUser.getId(), masjidId);
+            throw new InvalidCredentialsException(message);
+        }
+        return masjidId;
     }
 
     /**

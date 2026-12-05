@@ -1,0 +1,38 @@
+# Integration tests run against a real Postgres, because row-level security
+# is part of what they check. The user MUST NOT be a superuser (superusers
+# skip RLS). Locally:
+#   CREATE ROLE app LOGIN PASSWORD 'app';
+#   CREATE DATABASE masjid_app_test OWNER app;
+spring:
+  datasource:
+    url: ${TEST_DB_URL:jdbc:postgresql://localhost:5432/masjid_app_test}
+    username: ${TEST_DB_USERNAME:app}
+    password: ${TEST_DB_PASSWORD:app}
+
+jwt:
+  secret: dGVzdC1zZWNyZXQtdGVzdC1zZWNyZXQtdGVzdC1zZWNyZXQtMTIzNDU2Nzg5MA==
+
+minio:
+  endpoint: http://localhost:9
+  public-url: http://localhost:9
+  access-key: test
+  secret-key: test
+
+app:
+  encryption:
+    master-key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+  tenancy:
+    base-domain: masjidguide.com
+    default-slug: ""
+  scheduler:
+    # Tests call the job directly.
+    enabled: false
+
+member:
+  api:
+    key: test-member-key
+
+logging:
+  structured:
+    format:
+      console: ""

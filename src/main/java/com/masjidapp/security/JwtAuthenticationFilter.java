@@ -1,5 +1,6 @@
 package com.masjidapp.security;
 
+import com.masjidapp.tenant.TenantResolutionFilter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -75,6 +76,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
                     authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                     SecurityContextHolder.getContext().setAuthentication(authToken);
+
+                    // Hand the token's masjid to TenantResolutionFilter, which runs next.
+                    jwtTokenProvider.extractMasjidId(jwt).ifPresentOrElse(
+                            masjidId -> request.setAttribute(TenantResolutionFilter.JWT_MASJID_ATTRIBUTE, masjidId),
+                            () -> request.setAttribute(TenantResolutionFilter.JWT_WITHOUT_MASJID_ATTRIBUTE, Boolean.TRUE));
 
                     log.debug("Authenticated user: {}", username);
                 }

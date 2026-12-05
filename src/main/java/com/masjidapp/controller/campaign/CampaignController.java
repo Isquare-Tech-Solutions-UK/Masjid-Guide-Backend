@@ -1,5 +1,10 @@
 package com.masjidapp.controller.campaign;
 
+import com.masjidapp.tenant.CurrentMasjid;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -47,6 +52,7 @@ public class CampaignController {
     private final CampaignDonationQueryService campaignDonationQueryService;
     private final CampaignRepository campaignRepository;
     private final DonationRepository donationRepository;
+    private final CurrentMasjid currentMasjid;
 
     @GetMapping("stats")
     @Operation(summary = "Get campaign dashboard stats")
@@ -54,9 +60,16 @@ public class CampaignController {
         Map<String, Object> stats = new HashMap<>();
         stats.put("activeCampaigns", campaignRepository.countByStatus(CampaignStatus.active));
         stats.put("totalDonors", donationRepository.countAllCompleted());
-        stats.put("raisedThisMonth", donationRepository.sumCompletedThisMonth());
+        stats.put("raisedThisMonth", raisedThisMonth());
         stats.put("totalRaised", donationRepository.sumAllCompleted());
         return ResponseEntity.ok(ApiResponse.success(stats));
+    }
+
+    /** Completed donations since the start of this month in the masjid's own time zone. */
+    private BigDecimal raisedThisMonth() {
+        ZoneId zone = currentMasjid.zone();
+        ZonedDateTime monthStart = LocalDate.now(zone).withDayOfMonth(1).atStartOfDay(zone);
+        return donationRepository.sumCompletedBetween(monthStart.toInstant(), monthStart.plusMonths(1).toInstant());
     }
 
     @GetMapping

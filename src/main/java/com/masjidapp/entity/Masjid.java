@@ -1,0 +1,81 @@
+package com.masjidapp.entity;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
+import jakarta.persistence.Table;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+/**
+ * A tenant. Every masjid-owned row points at one of these through its
+ * {@code masjid_id}. This table itself is global: it is read to resolve the
+ * tenant from a subdomain or header before any tenant is known.
+ */
+@Entity
+@Table(name = "masjids")
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class Masjid {
+
+    public static final String STATUS_ACTIVE = "active";
+    public static final String STATUS_SUSPENDED = "suspended";
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+
+    /** Subdomain label: {@code abubakar} serves {@code abubakar.masjidguide.com}. */
+    @Column(nullable = false, unique = true, length = 63)
+    private String slug;
+
+    @Column(nullable = false)
+    private String name;
+
+    @Column(nullable = false, length = 20)
+    @Builder.Default
+    private String status = STATUS_ACTIVE;
+
+    /** IANA zone used for scheduled announcements and prayer-day boundaries. */
+    @Column(nullable = false, length = 64)
+    @Builder.Default
+    private String timezone = "Europe/London";
+
+    @Column(nullable = false, length = 20)
+    @Builder.Default
+    private String plan = "free";
+
+    @Column(name = "created_at", updatable = false)
+    private LocalDateTime createdAt;
+
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt;
+
+    public boolean isActive() {
+        return STATUS_ACTIVE.equals(status);
+    }
+
+    @PrePersist
+    protected void onCreate() {
+        createdAt = LocalDateTime.now();
+        updatedAt = createdAt;
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = LocalDateTime.now();
+    }
+}

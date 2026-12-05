@@ -1,5 +1,6 @@
 package com.masjidapp.entity;
 
+import org.hibernate.annotations.TenantId;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -34,7 +35,13 @@ public class PrayerTime {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(nullable = false, unique = true)
+    /** Owning masjid. Set by Hibernate from the current tenant on insert and
+     *  added to every query, so one masjid never sees another's rows. */
+    @TenantId
+    @Column(name = "masjid_id", nullable = false, updatable = false)
+    private UUID masjidId;
+
+    @Column(nullable = false)
     private LocalDate date;
 
     @Column(name = "hijri_date", length = 50)

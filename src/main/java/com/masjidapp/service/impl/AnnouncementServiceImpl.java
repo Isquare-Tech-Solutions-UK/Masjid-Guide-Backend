@@ -292,6 +292,20 @@ public class AnnouncementServiceImpl implements AnnouncementService {
         return 1;
     }
 
+    @Override
+    @Transactional
+    public int sendDueScheduledAnnouncements(LocalDateTime now) {
+        List<Announcement> due = announcementRepository
+                .findByStatusAndScheduledAtLessThanEqual(AnnouncementStatus.scheduled, now);
+        for (Announcement announcement : due) {
+            announcement.setStatus(AnnouncementStatus.sent);
+            Announcement saved = announcementRepository.save(announcement);
+            sendAnnouncementNotification(saved);
+            log.info("Scheduled announcement sent. id={}, scheduledAt={}", saved.getId(), saved.getScheduledAt());
+        }
+        return due.size();
+    }
+
     /**
      * Send FCM push notification for an announcement via topic and mark it as sent.
      */

@@ -1,5 +1,6 @@
 package com.masjidapp.entity;
 
+import org.hibernate.annotations.TenantId;
 import com.masjidapp.util.crypto.EncryptedStringConverter;
 import jakarta.persistence.*;
 import lombok.*;
@@ -22,6 +23,12 @@ public class MasjidSettings {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
+
+    /** Owning masjid. Set by Hibernate from the current tenant on insert and
+     *  added to every query, so one masjid never sees another's rows. */
+    @TenantId
+    @Column(name = "masjid_id", nullable = false, updatable = false)
+    private UUID masjidId;
 
     @Column(nullable = false, length = 100)
     private String name;

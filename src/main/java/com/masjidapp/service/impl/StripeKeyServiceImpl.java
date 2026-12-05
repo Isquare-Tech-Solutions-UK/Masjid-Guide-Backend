@@ -6,6 +6,7 @@ import com.masjidapp.entity.MasjidSettings;
 import com.masjidapp.exception.MARequestException;
 import com.masjidapp.exception.ResourceNotFoundException;
 import com.masjidapp.repository.SettingsRepository;
+import com.masjidapp.tenant.TenantContext;
 import com.masjidapp.service.StripeKeyService;
 import com.stripe.exception.StripeException;
 import com.stripe.model.Balance;
@@ -25,8 +26,7 @@ public class StripeKeyServiceImpl implements StripeKeyService {
     private final SettingsRepository settingsRepository;
 
     private MasjidSettings getSettings() {
-        return settingsRepository.findAll().stream()
-                .findFirst()
+        return settingsRepository.findByMasjidId(TenantContext.requireMasjidId())
                 .orElseThrow(() -> new ResourceNotFoundException("Masjid settings not found"));
     }
 
