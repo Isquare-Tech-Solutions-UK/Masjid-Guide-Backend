@@ -120,6 +120,8 @@ app:
     # The shared admin console (admins land on their own masjid); used in
     # password and invitation emails.
     console-url: ${APP_CONSOLE_URL:https://admin.masjidguide.com}
+    # The API as Stripe reaches it; shown to admins as their webhook URL.
+    public-api-url: ${APP_PUBLIC_API_URL:https://api.masjidguide.com/api/v1}
   email:
     from: ${APP_EMAIL_FROM:Masjid Guide <no-reply@masjidguide.com>}
   s3:

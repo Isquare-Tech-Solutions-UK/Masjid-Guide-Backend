@@ -1,6 +1,7 @@
 package com.masjidapp.service.impl;
 
 import com.masjidapp.config.StripeConfig;
+import com.masjidapp.tenant.TenantContext;
 import com.stripe.exception.StripeException;
 import com.stripe.model.PaymentIntent;
 import com.stripe.net.RequestOptions;
@@ -20,6 +21,9 @@ import java.util.UUID;
 @Slf4j
 @AllArgsConstructor
 public class StripeServiceImpl {
+
+    /** Names the masjid on every intent, so a webhook can check the intent is its own. */
+    public static final String MASJID_ID_METADATA = "masjidId";
 
     private final StripeConfig stripeConfig;
 
@@ -61,6 +65,7 @@ public class StripeServiceImpl {
                         PaymentIntentCreateParams.AutomaticPaymentMethods.builder()
                                 .setEnabled(true)
                                 .build())
+                .putMetadata(MASJID_ID_METADATA, TenantContext.requireMasjidId().toString())
                 .putMetadata("donationId", donationId.toString())
                 .putMetadata("campaignId", campaignId)
                 .putMetadata("campaignTitle", campaignTitle)

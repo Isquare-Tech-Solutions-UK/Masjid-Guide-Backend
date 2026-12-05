@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 
 import java.time.Instant;
+import java.util.List;
 
 /**
  * Admin-facing view of the charity's Stripe connection. Deliberately excludes the
@@ -29,4 +30,10 @@ public class StripeSettingsResponse {
 
     @Schema(description = "When the keys were last updated")
     private Instant keysUpdatedAt;
+
+    @Schema(description = "The URL to add as a webhook endpoint in the masjid's Stripe dashboard")
+    private String webhookUrl;
+
+    @Schema(description = "The events to select for that endpoint")
+    private List<String> webhookEvents;
 }

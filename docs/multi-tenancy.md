@@ -166,3 +166,12 @@ send never reaches another masjid's app.
 `installationId` is a random id (8 to 64 letters, digits, `-`, `_`) that the
 app creates once and keeps. Admin announcement responses carry `readCount`,
 the number of installs that opened it; member responses never do.
+## Donations per masjid (MG-181)
+
+Each masjid takes donations with its own Stripe account. An admin stores the
+account's keys with `PUT /admin/settings/stripe/keys` (`POST .../keys/check`
+tries them without saving). `GET /admin/settings/stripe` shows the URL to add
+as a webhook endpoint in that Stripe dashboard,
+`{APP_PUBLIC_API_URL}/webhooks/stripe/{masjidId}`, and the three
+`payment_intent.*` events to select. Every intent names its masjid in its
+metadata (`masjidId`), and a webhook ignores intents of another masjid.
