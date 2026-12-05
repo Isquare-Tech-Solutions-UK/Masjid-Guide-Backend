@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -51,5 +52,15 @@ public class MemberTvScreenController {
             @RequestHeader(value = SCREEN_TOKEN_HEADER, required = false) String screenToken,
             @Valid @RequestBody ScreenRequest r) {
         return ResponseEntity.ok(ApiResponse.success(pairingService.updateScreen(screenToken, r.name(), r.layout())));
+    }
+
+    @Operation(summary = "Disconnect this screen from the TV menu",
+            description = "Same headers as the check-in. Removes the screen from the admin's TV Screens list; "
+                    + "the TV then shows a pairing code again. 404 when it was already removed.")
+    @DeleteMapping("/screen")
+    public ResponseEntity<ApiResponse<Void>> disconnect(
+            @RequestHeader(value = SCREEN_TOKEN_HEADER, required = false) String screenToken) {
+        pairingService.disconnect(screenToken);
+        return ResponseEntity.ok(ApiResponse.success(null));
     }
 }

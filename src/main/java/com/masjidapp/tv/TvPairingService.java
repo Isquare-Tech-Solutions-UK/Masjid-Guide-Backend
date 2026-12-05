@@ -148,6 +148,14 @@ public class TvPairingService {
         return displayService.updateScreen(screen, name, layout);
     }
 
+    /** The TV's own menu disconnects it (05.02): it leaves the admin's list. */
+    @Transactional
+    public void disconnect(String screenToken) {
+        TvScreen screen = screenByToken(screenToken);
+        screenRepository.delete(screen);
+        log.info("TV screen disconnected from the TV: {}", screen.getId());
+    }
+
     private TvScreen screenByToken(String screenToken) {
         return screenRepository.findByTokenHash(hash(screenToken == null ? "" : screenToken))
                 .orElseThrow(() -> new ResourceNotFoundException("This screen isn't connected any more. Show a new code."));

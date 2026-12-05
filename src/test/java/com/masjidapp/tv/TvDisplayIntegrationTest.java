@@ -132,6 +132,21 @@ class TvDisplayIntegrationTest {
     }
 
     @Test
+    void theTvCanDisconnectItself() throws Exception {
+        String screenToken = pairScreen("Main hall");
+        assertThat(data(get("/admin/tv")).at("/screens").size()).isEqualTo(1);
+
+        mvc.perform(member(delete("/member/tv/screen")).header("X-Screen-Token", screenToken))
+                .andExpect(status().isOk());
+
+        assertThat(data(get("/admin/tv")).at("/screens").size()).isZero();
+        mvc.perform(member(post("/member/tv/heartbeat")).header("X-Screen-Token", screenToken))
+                .andExpect(status().isNotFound());
+        mvc.perform(member(delete("/member/tv/screen")).header("X-Screen-Token", screenToken))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void anEmergencyMessageCoversTheScreensUntilStopped() throws Exception {
         String screenToken = pairScreen();
         mvc.perform(admin(post("/admin/tv/emergency")).contentType(MediaType.APPLICATION_JSON)
