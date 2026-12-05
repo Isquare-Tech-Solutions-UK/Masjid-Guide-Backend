@@ -13,6 +13,7 @@ import com.masjidapp.exception.ResourceNotFoundException;
 import com.masjidapp.repository.EventRepository;
 import com.masjidapp.service.AuditLogService;
 import com.masjidapp.service.EventService;
+import com.masjidapp.push.PushTopic;
 import com.masjidapp.service.FcmService;
 import com.masjidapp.service.S3Service;
 import lombok.RequiredArgsConstructor;
@@ -390,7 +391,7 @@ public class EventServiceImpl implements EventService {
         data.put("type", "event");
         data.put("id", event.getId().toString());
 
-        fcmService.sendToTopic("events", event.getTitle(), body, data);
+        fcmService.sendToTopic(PushTopic.EVENTS.forCurrentMasjid(), event.getTitle(), body, data);
 
         event.setNotificationSent(true);
         event.setNotificationSentAt(LocalDateTime.now());

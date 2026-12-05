@@ -11,6 +11,7 @@ import com.masjidapp.dto.response.PrayerTimeResponse;
 import com.masjidapp.entity.PrayerTime;
 import com.masjidapp.exception.ResourceNotFoundException;
 import com.masjidapp.repository.PrayerTimeRepository;
+import com.masjidapp.push.PushTopic;
 import com.masjidapp.service.FcmService;
 import com.masjidapp.service.PrayerTimeService;
 import lombok.RequiredArgsConstructor;
@@ -300,7 +301,7 @@ public class PrayerTimeServiceImpl implements PrayerTimeService {
             data.put("updatedMonth", updatedMonth);
 
             String body = "Prayer times for " + updatedMonth + " have been updated.";
-            fcmService.sendToTopic("prayer-updates", "Prayer Times Updated", body, data);
+            fcmService.sendToTopic(PushTopic.PRAYER_UPDATES.forCurrentMasjid(), "Prayer Times Updated", body, data);
 
             log.info("Prayer time notification sent via topic. updatedMonth={}", updatedMonth);
         } catch (Exception e) {

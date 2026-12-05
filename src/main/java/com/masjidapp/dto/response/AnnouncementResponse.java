@@ -29,6 +29,8 @@ public class AnnouncementResponse {
     private Boolean showOnWebsite;
     private Boolean showOnTv;
     private Boolean important;
+    /** Admin only: how many app installs opened it. */
+    private Long readCount;
 
     public static AnnouncementResponse fromEntity(Announcement announcement) {
         if (announcement == null) return null;

@@ -12,6 +12,7 @@ import com.masjidapp.entity.AnnouncementStatus;
 import com.masjidapp.exception.ResourceNotFoundException;
 import com.masjidapp.repository.AnnouncementRepository;
 import com.masjidapp.service.AnnouncementService;
+import com.masjidapp.push.PushTopic;
 import com.masjidapp.service.FcmService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -330,7 +331,7 @@ public class AnnouncementServiceImpl implements AnnouncementService {
                     "id", announcement.getId().toString()
             );
 
-            fcmService.sendToTopic("announcements", announcement.getTitle(), announcement.getMessage(), data);
+            fcmService.sendToTopic(PushTopic.ANNOUNCEMENTS.forCurrentMasjid(), announcement.getTitle(), announcement.getMessage(), data);
 
             announcement.setNotificationSent(true);
             announcement.setNotificationSentAt(LocalDateTime.now());
