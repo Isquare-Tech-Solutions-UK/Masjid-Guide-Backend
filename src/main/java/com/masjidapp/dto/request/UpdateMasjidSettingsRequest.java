@@ -18,6 +18,10 @@ public class UpdateMasjidSettingsRequest {
     @Size(max = 100, message = "Name must not exceed 100 characters")
     private String name;
 
+    @Size(max = 150, message = "Keep the organisation name under 150 characters")
+    private String organisation;
+
+    @Size(max = 600, message = "Keep the welcome under 600 characters")
     private String about;
 
     private MasjidSettings.Address address;

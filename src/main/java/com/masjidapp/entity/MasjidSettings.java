@@ -33,6 +33,10 @@ public class MasjidSettings {
     @Column(nullable = false, length = 100)
     private String name;
 
+    /** The charity or association that runs the masjid, e.g. "North West Kent Muslim Association". */
+    @Column(length = 150)
+    private String organisation;
+
     @Column(columnDefinition = "TEXT")
     private String about;
 
@@ -153,6 +157,9 @@ public class MasjidSettings {
         @Builder.Default private Boolean counseling = false;
         @Builder.Default private Boolean newMuslimSupport = false;
         @Builder.Default private Boolean funeralService = false;
+        @Builder.Default private Boolean hifzClasses = false;
+        /** Services the masjid added itself, shown as written. */
+        @Builder.Default private java.util.List<String> other = new java.util.ArrayList<>();
     }
 
     @Data @NoArgsConstructor @AllArgsConstructor @Builder
@@ -162,6 +169,10 @@ public class MasjidSettings {
         @Builder.Default private Boolean shoeRacks = false;
         @Builder.Default private Boolean wuduFacilities = false;
         @Builder.Default private Boolean washroom = false;
+        @Builder.Default private Boolean stepFreeAccess = false;
+        @Builder.Default private Boolean library = false;
+        /** Facilities the masjid added itself, shown as written. */
+        @Builder.Default private java.util.List<String> other = new java.util.ArrayList<>();
     }
 
     @Data @NoArgsConstructor @AllArgsConstructor @Builder

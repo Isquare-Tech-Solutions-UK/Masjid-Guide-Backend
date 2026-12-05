@@ -17,6 +17,7 @@ import java.util.stream.Stream;
 public class MemberMasjidInfoResponse {
 
     private String name;
+    private String organisation;
     private String about;
     private String logoUrl;
     private MemberAddress address;
@@ -53,6 +54,7 @@ public class MemberMasjidInfoResponse {
     public static MemberMasjidInfoResponse fromEntity(MasjidSettings settings) {
         return MemberMasjidInfoResponse.builder()
                 .name(settings.getName())
+                .organisation(settings.getOrganisation())
                 .about(settings.getAbout())
                 .logoUrl(settings.getLogoUrl())
                 .address(buildAddress(settings.getAddress()))
@@ -106,6 +108,8 @@ public class MemberMasjidInfoResponse {
         if (Boolean.TRUE.equals(svc.getCounseling())) enabled.add("Counseling");
         if (Boolean.TRUE.equals(svc.getNewMuslimSupport())) enabled.add("New Muslim Support");
         if (Boolean.TRUE.equals(svc.getFuneralService())) enabled.add("Funeral Service");
+        if (Boolean.TRUE.equals(svc.getHifzClasses())) enabled.add("Hifz Classes");
+        addOther(enabled, svc.getOther());
         return enabled;
     }
 
@@ -118,7 +122,17 @@ public class MemberMasjidInfoResponse {
         if (Boolean.TRUE.equals(fac.getShoeRacks())) enabled.add("Shoe Racks");
         if (Boolean.TRUE.equals(fac.getWuduFacilities())) enabled.add("Wudu Facilities");
         if (Boolean.TRUE.equals(fac.getWashroom())) enabled.add("Washroom");
+        if (Boolean.TRUE.equals(fac.getStepFreeAccess())) enabled.add("Step-free Access");
+        if (Boolean.TRUE.equals(fac.getLibrary())) enabled.add("Library");
+        addOther(enabled, fac.getOther());
         return enabled;
+    }
+
+    private static void addOther(List<String> enabled, List<String> other) {
+        if (other == null) return;
+        for (String item : other) {
+            if (item != null && !item.isBlank()) enabled.add(item.trim());
+        }
     }
 
     private static boolean hasPaymentConfigured(MasjidSettings.Payment payment) {
