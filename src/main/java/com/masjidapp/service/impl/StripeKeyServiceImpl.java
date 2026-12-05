@@ -1,5 +1,8 @@
 package com.masjidapp.service.impl;
 
+import com.masjidapp.controller.stripe.StripeWebhookController;
+import org.springframework.beans.factory.annotation.Value;
+
 import com.masjidapp.dto.request.StripeKeysUpdateRequest;
 import com.masjidapp.dto.response.StripeSettingsResponse;
 import com.masjidapp.entity.MasjidSettings;
@@ -30,32 +33,21 @@ public class StripeKeyServiceImpl implements StripeKeyService {
                 .orElseThrow(() -> new ResourceNotFoundException("Masjid settings not found"));
     }
 
+    @Value("${app.links.public-api-url:https://api.masjidguide.com/api/v1}")
+    private String publicApiUrl;
+
+    @Override
+    public StripeKeyCheck checkKeys(StripeKeysUpdateRequest request) {
+        return new StripeKeyCheck(true, validate(request));
+    }
+
     @Override
     @Transactional
     public StripeSettingsResponse saveKeys(StripeKeysUpdateRequest request) {
+        String keyMode = validate(request);
         String publishableKey = trimToNull(request.getPublishableKey());
         String secretKey = trimToNull(request.getSecretKey());
         String webhookSecret = trimToNull(request.getWebhookSecret());
-
-        if (publishableKey == null || !publishableKey.startsWith("pk_")) {
-            throw new MARequestException("Publishable key must start with 'pk_'");
-        }
-        if (secretKey == null || !(secretKey.startsWith("sk_") || secretKey.startsWith("rk_"))) {
-            throw new MARequestException("Secret key must start with 'sk_' (or 'rk_' for a restricted key)");
-        }
-        if (webhookSecret != null && !webhookSecret.startsWith("whsec_")) {
-            throw new MARequestException("Webhook signing secret must start with 'whsec_'");
-        }
-
-        String pubMode = modeOf(publishableKey);
-        String secMode = modeOf(secretKey);
-        if (pubMode != null && secMode != null && !pubMode.equals(secMode)) {
-            throw new MARequestException(
-                    "Publishable key (" + pubMode + ") and secret key (" + secMode + ") are from different modes");
-        }
-
-        // Prove the secret key actually works before persisting it.
-        verifySecretKey(secretKey);
 
         MasjidSettings settings = getSettings();
         settings.setStripePublishableKey(publishableKey);
@@ -63,7 +55,7 @@ public class StripeKeyServiceImpl implements StripeKeyService {
         if (webhookSecret != null) {
             settings.setStripeWebhookSecret(webhookSecret);
         }
-        settings.setStripeKeyMode(secMode != null ? secMode : pubMode);
+        settings.setStripeKeyMode(keyMode);
         settings.setStripeKeysUpdatedAt(Instant.now());
         settingsRepository.save(settings);
 
@@ -101,6 +93,35 @@ public class StripeKeyServiceImpl implements StripeKeyService {
         return key;
     }
 
+    /** Checks the keys and answers with their mode; throws with a message an admin can act on. */
+    private String validate(StripeKeysUpdateRequest request) {
+        String publishableKey = trimToNull(request.getPublishableKey());
+        String secretKey = trimToNull(request.getSecretKey());
+        String webhookSecret = trimToNull(request.getWebhookSecret());
+
+        if (publishableKey == null || !publishableKey.startsWith("pk_")) {
+            throw new MARequestException("Publishable key must start with 'pk_'");
+        }
+        if (secretKey == null || !(secretKey.startsWith("sk_") || secretKey.startsWith("rk_"))) {
+            throw new MARequestException("Secret key must start with 'sk_' (or 'rk_' for a restricted key)");
+        }
+        if (webhookSecret != null && !webhookSecret.startsWith("whsec_")) {
+            throw new MARequestException("Webhook signing secret must start with 'whsec_'");
+        }
+
+        String pubMode = modeOf(publishableKey);
+        String secMode = modeOf(secretKey);
+        if (pubMode != null && secMode != null && !pubMode.equals(secMode)) {
+            throw new MARequestException(
+                    "Publishable key (" + pubMode + ") and secret key (" + secMode + ") are from different modes");
+        }
+
+        // Prove the secret key actually works.
+        verifySecretKey(secretKey);
+        return secMode != null ? secMode : pubMode;
+    }
+
+
     private void verifySecretKey(String secretKey) {
         try {
             RequestOptions options = RequestOptions.builder().setApiKey(secretKey).build();
@@ -118,6 +139,8 @@ public class StripeKeyServiceImpl implements StripeKeyService {
                 .keyMode(settings.getStripeKeyMode())
                 .webhookConfigured(settings.getStripeWebhookSecret() != null)
                 .keysUpdatedAt(settings.getStripeKeysUpdatedAt())
+                .webhookUrl(stripTrailingSlash(publicApiUrl) + "/webhooks/stripe/" + settings.getMasjidId())
+                .webhookEvents(StripeWebhookController.EVENTS)
                 .build();
     }
 
@@ -125,6 +148,10 @@ public class StripeKeyServiceImpl implements StripeKeyService {
         if (key.contains("_live_")) return "live";
         if (key.contains("_test_")) return "test";
         return null;
+    }
+
+    private static String stripTrailingSlash(String url) {
+        return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
     }
 
     private static String trimToNull(String s) {

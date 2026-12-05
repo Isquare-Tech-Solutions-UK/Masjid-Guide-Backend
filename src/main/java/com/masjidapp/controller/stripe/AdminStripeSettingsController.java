@@ -13,6 +13,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -38,6 +39,17 @@ public class AdminStripeSettingsController {
             @Valid @RequestBody StripeKeysUpdateRequest request) {
         log.info("PUT /admin/settings/stripe/keys - updating Stripe keys");
         return ResponseEntity.ok(ApiResponse.success(stripeKeyService.saveKeys(request)));
+    }
+
+    @PostMapping("/keys/check")
+    @Operation(
+            summary = "Check Stripe API keys",
+            description = "Checks the keys the way saving does (format, matching test/live mode, and the secret key "
+                    + "against Stripe) without storing anything. 400 with the reason when they don't work."
+    )
+    public ResponseEntity<ApiResponse<StripeKeyService.StripeKeyCheck>> checkKeys(
+            @Valid @RequestBody StripeKeysUpdateRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(stripeKeyService.checkKeys(request)));
     }
 
     @GetMapping
