@@ -145,7 +145,7 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
         }
     }
 
-    /** {@code abubakar.masjidguide.com} gives {@code abubakar}; anything else gives nothing. */
+    /** {@code alnoor.masjidguide.com} gives {@code alnoor}; anything else gives nothing. */
     Optional<String> slugFromHost(String host) {
         if (!StringUtils.hasText(host) || !StringUtils.hasText(properties.getBaseDomain())) {
             return Optional.empty();
@@ -166,12 +166,15 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
      * Sign-in and password pages work on the shared console
      * (admin.masjidguide.com), where the masjid comes from the admin's account.
      */
+    /** A TV pairs before it knows its masjid. */
+    private static final String TV_PAIRING_PATH = "/member/tv/pairing";
+
     private static final java.util.Set<String> ADMIN_PATHS_WITHOUT_MASJID = java.util.Set.of(
             "/admin/auth/login", "/admin/auth/refresh", "/admin/auth/logout",
             "/admin/auth/forgot-password", "/admin/auth/reset-password");
 
     private static boolean needsMasjid(String path) {
-        if (ADMIN_PATHS_WITHOUT_MASJID.contains(path)) {
+        if (ADMIN_PATHS_WITHOUT_MASJID.contains(path) || path.startsWith(TV_PAIRING_PATH)) {
             return false;
         }
         return path.startsWith("/member/") || path.startsWith("/admin/") || path.startsWith("/webhooks/");

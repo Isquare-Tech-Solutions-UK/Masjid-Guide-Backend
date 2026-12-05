@@ -39,10 +39,11 @@ services:
       # masjid (1.0 app builds); leave empty to refuse them.
       - APP_TENANCY_BASE_DOMAIN=${APP_TENANCY_BASE_DOMAIN:-masjidguide.com}
       - APP_TENANCY_DEFAULT_SLUG=${APP_TENANCY_DEFAULT_SLUG:-}
-      # Optional first admin for a fresh database (only created if missing).
+      # Optional extra admin for a masjid that already exists (only created if
+      # missing). Masjids themselves are created through staff onboarding.
       - APP_BOOTSTRAP_ADMIN_EMAIL=${APP_BOOTSTRAP_ADMIN_EMAIL:-}
       - APP_BOOTSTRAP_ADMIN_PASSWORD=${APP_BOOTSTRAP_ADMIN_PASSWORD:-}
-      - APP_BOOTSTRAP_ADMIN_MASJID_SLUG=${APP_BOOTSTRAP_ADMIN_MASJID_SLUG:-abubakar}
+      - APP_BOOTSTRAP_ADMIN_MASJID_SLUG=${APP_BOOTSTRAP_ADMIN_MASJID_SLUG:-}
       # Optional first staff-console account (only created if missing).
       - APP_BOOTSTRAP_STAFF_EMAIL=${APP_BOOTSTRAP_STAFF_EMAIL:-}
       - APP_BOOTSTRAP_STAFF_PASSWORD=${APP_BOOTSTRAP_STAFF_PASSWORD:-}

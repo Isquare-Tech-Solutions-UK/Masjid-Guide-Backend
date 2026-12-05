@@ -43,7 +43,7 @@ public class BootstrapAdmin implements ApplicationRunner {
     @Value("${app.bootstrap-admin.full-name:Masjid Admin}")
     private String fullName;
 
-    @Value("${app.bootstrap-admin.masjid-slug:abubakar}")
+    @Value("${app.bootstrap-admin.masjid-slug:}")
     private String masjidSlug;
 
     @Value("${app.bootstrap-staff.email:}")
@@ -79,6 +79,10 @@ public class BootstrapAdmin implements ApplicationRunner {
     }
 
     private void createIfMissing() {
+        if (!StringUtils.hasText(masjidSlug)) {
+            log.warn("Bootstrap admin skipped: APP_BOOTSTRAP_ADMIN_MASJID_SLUG is not set");
+            return;
+        }
         Masjid masjid = masjidRepository.findBySlug(masjidSlug).orElse(null);
         if (masjid == null) {
             log.warn("Bootstrap admin skipped: no masjid with slug '{}'", masjidSlug);

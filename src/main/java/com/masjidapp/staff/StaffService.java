@@ -51,7 +51,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class StaffService {
 
-    /** Donation causes every new masjid starts with (the same as Abu Bakar's). */
+    /** Donation causes every new masjid starts with. */
     static final List<String> DEFAULT_DONATION_CAUSES =
             List.of("General", "Masjid Development", "Education & Dawa'h", "Charity & Welfare");
 

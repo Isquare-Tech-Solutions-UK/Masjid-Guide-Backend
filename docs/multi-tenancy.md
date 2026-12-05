@@ -37,6 +37,22 @@ masjid from the admin's account:
   request. On a masjid's own address or with `X-Masjid-Id` they still work and
   are limited to that masjid.
 
+### Apps and TVs on one platform address
+
+The mobile app and the TV call one API address and name their masjid with
+`X-Masjid-Id` (id or slug). Each masjid's mobile app is built with its masjid
+id. A TV learns its masjid by pairing:
+
+1. `POST /member/tv/pairing` (member API key, no masjid) returns a 6-character
+   `code` to show on screen and a secret `pollToken`. The code lasts 10 minutes.
+   Codes avoid look-alike characters (no 0/O, 1/I/L, 5/S).
+2. An admin enters the code in the console: `POST /admin/tv/pair {code}` links
+   it to their masjid (spaces, dots and lower case are accepted).
+3. The TV polls `GET /member/tv/pairing/status` with `X-Pairing-Token: <pollToken>`
+   until `paired` is true, then stores `masjid.id` and sends it as `X-Masjid-Id`.
+
+Pairings live in `tv_pairings` (global, only a SHA-256 of the poll token).
+
 ## How the data is kept apart
 
 Two layers, so one mistake does not leak data:
@@ -69,9 +85,13 @@ Two layers, so one mistake does not leak data:
   and is not migrated: drop and recreate the database (or its `public`
   schema) before the first 2.0 deploy, or Flyway will refuse to start.
 - `DDL_AUTO` defaults to `validate`. Do not set it to `update`.
-- New settings: `APP_TENANCY_BASE_DOMAIN`, `APP_TENANCY_DEFAULT_SLUG`, and the
-  optional `APP_BOOTSTRAP_ADMIN_EMAIL` / `_PASSWORD` / `_MASJID_SLUG`, which
-  create a first admin on a fresh database.
+- **2.0 starts with no masjids.** Every masjid is created through staff
+  onboarding (below). V1 seeded "Masjid Abu Bakar"; V5 removes it again
+  wherever nothing has been published for it.
+- New settings: `APP_TENANCY_BASE_DOMAIN`, `APP_TENANCY_DEFAULT_SLUG` (empty
+  by default: requests that name no masjid are refused), and the optional
+  `APP_BOOTSTRAP_ADMIN_EMAIL` / `_PASSWORD` / `_MASJID_SLUG`, which add an
+  admin to a masjid that already exists (all three must be set).
 
 ## Storage and jobs
 

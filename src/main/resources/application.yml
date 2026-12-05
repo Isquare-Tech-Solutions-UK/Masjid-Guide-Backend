@@ -111,7 +111,7 @@ app:
   bootstrap-admin:
     email: ${APP_BOOTSTRAP_ADMIN_EMAIL:}
     password: ${APP_BOOTSTRAP_ADMIN_PASSWORD:}
-    masjid-slug: ${APP_BOOTSTRAP_ADMIN_MASJID_SLUG:abubakar}
+    masjid-slug: ${APP_BOOTSTRAP_ADMIN_MASJID_SLUG:}
   # First iSquare staff account for the staff console (created only if missing).
   bootstrap-staff:
     email: ${APP_BOOTSTRAP_STAFF_EMAIL:}

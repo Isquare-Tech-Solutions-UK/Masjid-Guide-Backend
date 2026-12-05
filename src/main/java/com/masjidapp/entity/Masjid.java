@@ -38,7 +38,7 @@ public class Masjid {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    /** Subdomain label: {@code abubakar} serves {@code abubakar.masjidguide.com}. */
+    /** Subdomain label: {@code alnoor} serves {@code alnoor.masjidguide.com}. */
     @Column(nullable = false, unique = true, length = 63)
     private String slug;
 
