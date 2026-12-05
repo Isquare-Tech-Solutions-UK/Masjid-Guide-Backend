@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -18,6 +19,7 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.List;
 
 @Component
 @RequiredArgsConstructor
@@ -67,20 +69,35 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 UserDetails userDetails = userDetailsService.loadUserByUsername(username);
 
                 // Validate token against user
-                if (jwtTokenProvider.isTokenValid(jwt, userDetails)) {
+                boolean staffToken = jwtTokenProvider.isStaffToken(jwt);
+                boolean staffUser = userDetails.getAuthorities().stream()
+                        .anyMatch(a -> CustomUserDetailsService.PLATFORM_STAFF_AUTHORITY.equals(a.getAuthority()));
+
+                // A staff token only works for a user who is still platform staff.
+                if (jwtTokenProvider.isTokenValid(jwt, userDetails) && (!staffToken || staffUser)) {
+                    // The staff role only comes with a staff token, never with a masjid admin token.
+                    List<GrantedAuthority> authorities = userDetails.getAuthorities().stream()
+                            .filter(a -> staffToken
+                                    || !CustomUserDetailsService.PLATFORM_STAFF_AUTHORITY.equals(a.getAuthority()))
+                            .map(GrantedAuthority.class::cast)
+                            .toList();
                     UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
                             userDetails,
                             null,
-                            userDetails.getAuthorities()
+                            authorities
                     );
 
                     authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                     SecurityContextHolder.getContext().setAuthentication(authToken);
 
                     // Hand the token's masjid to TenantResolutionFilter, which runs next.
-                    jwtTokenProvider.extractMasjidId(jwt).ifPresentOrElse(
-                            masjidId -> request.setAttribute(TenantResolutionFilter.JWT_MASJID_ATTRIBUTE, masjidId),
-                            () -> request.setAttribute(TenantResolutionFilter.JWT_WITHOUT_MASJID_ATTRIBUTE, Boolean.TRUE));
+                    if (staffToken) {
+                        request.setAttribute(TenantResolutionFilter.STAFF_TOKEN_ATTRIBUTE, Boolean.TRUE);
+                    } else {
+                        jwtTokenProvider.extractMasjidId(jwt).ifPresentOrElse(
+                                masjidId -> request.setAttribute(TenantResolutionFilter.JWT_MASJID_ATTRIBUTE, masjidId),
+                                () -> request.setAttribute(TenantResolutionFilter.JWT_WITHOUT_MASJID_ATTRIBUTE, Boolean.TRUE));
+                    }
 
                     log.debug("Authenticated user: {}", username);
                 }
@@ -111,6 +128,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private boolean isPublicEndpoint(String path) {
         return path.equals("/admin/auth/login") ||
                 path.equals("/admin/auth/refresh") ||
+                path.equals("/admin/auth/forgot-password") ||
+                path.equals("/admin/auth/reset-password") ||
+                path.equals("/staff/auth/login") ||
                 path.startsWith("/member/") ||
                 path.startsWith("/webhooks/");
     }

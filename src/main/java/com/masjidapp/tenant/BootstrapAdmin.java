@@ -46,12 +46,36 @@ public class BootstrapAdmin implements ApplicationRunner {
     @Value("${app.bootstrap-admin.masjid-slug:abubakar}")
     private String masjidSlug;
 
+    @Value("${app.bootstrap-staff.email:}")
+    private String staffEmail;
+
+    @Value("${app.bootstrap-staff.password:}")
+    private String staffPassword;
+
     @Override
     public void run(ApplicationArguments args) {
+        if (StringUtils.hasText(staffEmail) && StringUtils.hasText(staffPassword)) {
+            TenantContext.runAsRoot(() -> transactionTemplate.executeWithoutResult(status -> createStaffIfMissing()));
+        }
         if (!StringUtils.hasText(email) || !StringUtils.hasText(password)) {
             return;
         }
         TenantContext.runAsRoot(() -> transactionTemplate.executeWithoutResult(status -> createIfMissing()));
+    }
+
+    /** The first iSquare staff login for the staff console (only created if the email is new). */
+    private void createStaffIfMissing() {
+        if (adminUserRepository.findByEmail(staffEmail).isPresent()) {
+            return;
+        }
+        log.info("Creating bootstrap platform staff account");
+        adminUserRepository.save(AdminUser.builder()
+                .email(staffEmail)
+                .username(staffEmail.length() > 50 ? staffEmail.substring(0, 50) : staffEmail)
+                .fullName("Platform Staff")
+                .passwordHash(passwordEncoder.encode(staffPassword))
+                .platformStaff(true)
+                .build());
     }
 
     private void createIfMissing() {

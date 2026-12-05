@@ -47,6 +47,9 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
     /** Request attribute set when a valid token carried no masjid claim (a 1.0 token). */
     public static final String JWT_WITHOUT_MASJID_ATTRIBUTE = TenantResolutionFilter.class.getName() + ".jwtNoMasjid";
 
+    /** Request attribute set for a staff-console token (no masjid). */
+    public static final String STAFF_TOKEN_ATTRIBUTE = TenantResolutionFilter.class.getName() + ".staffToken";
+
     private static final Pattern WEBHOOK_PATH = Pattern.compile("^/webhooks/stripe/([0-9a-fA-F-]{36})/?$");
 
     private final MasjidRepository masjidRepository;
@@ -76,6 +79,10 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
     }
 
     private Resolution resolve(HttpServletRequest request, String path) {
+        if (request.getAttribute(STAFF_TOKEN_ATTRIBUTE) != null) {
+            // Staff tokens are for /staff/** only, never a masjid's own admin pages.
+            return path.startsWith("/admin/") ? Resolution.error(TenantError.STAFF_TOKEN_NOT_FOR_MASJID) : Resolution.none();
+        }
         if (request.getAttribute(JWT_WITHOUT_MASJID_ATTRIBUTE) != null) {
             return Resolution.error(TenantError.TOKEN_WITHOUT_MASJID);
         }
@@ -171,7 +178,8 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
         MASJID_NOT_FOUND(404, "Masjid not found"),
         MASJID_SUSPENDED(403, "This masjid is suspended"),
         MASJID_MISMATCH(403, "The token belongs to a different masjid"),
-        TOKEN_WITHOUT_MASJID(401, "Token has no masjid; sign in again");
+        TOKEN_WITHOUT_MASJID(401, "Token has no masjid; sign in again"),
+        STAFF_TOKEN_NOT_FOR_MASJID(403, "A staff token cannot be used on a masjid's admin pages");
 
         final int status;
         final String message;

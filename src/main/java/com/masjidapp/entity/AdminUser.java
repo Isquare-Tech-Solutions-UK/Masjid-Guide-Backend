@@ -63,6 +63,11 @@ public class AdminUser {
     @Column(name = "locked_until")
     private LocalDateTime lockedUntil;
 
+    /** iSquare staff: may use the staff console (/staff/**) to onboard masjids. */
+    @Column(name = "is_platform_staff", nullable = false)
+    @Builder.Default
+    private boolean platformStaff = false;
+
     @Column(name = "last_login_at")
     private LocalDateTime lastLoginAt;
 

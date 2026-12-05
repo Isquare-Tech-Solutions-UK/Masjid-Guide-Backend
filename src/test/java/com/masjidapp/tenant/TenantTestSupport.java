@@ -15,9 +15,9 @@ import java.util.UUID;
 
 /** Creates masjids and admins for tests. Every name is unique per call. */
 @Component
-class TenantTestSupport {
+public class TenantTestSupport {
 
-    static final String PASSWORD = "Password123!";
+    public static final String PASSWORD = "Password123!";
 
     private final MasjidRepository masjidRepository;
     private final SettingsRepository settingsRepository;
@@ -35,7 +35,7 @@ class TenantTestSupport {
         this.passwordEncoder = passwordEncoder;
     }
 
-    Masjid createMasjid(String name) {
+    public Masjid createMasjid(String name) {
         String slug = "t" + UUID.randomUUID().toString().substring(0, 8);
         Masjid masjid = TenantContext.runAsRoot(() -> masjidRepository.save(
                 Masjid.builder().slug(slug).name(name).build()));
@@ -45,7 +45,7 @@ class TenantTestSupport {
         return masjid;
     }
 
-    AdminUser createAdmin(Masjid masjid) {
+    public AdminUser createAdmin(Masjid masjid) {
         String email = "admin-" + UUID.randomUUID().toString().substring(0, 8) + "@example.com";
         AdminUser admin = adminUserRepository.save(AdminUser.builder()
                 .email(email)
