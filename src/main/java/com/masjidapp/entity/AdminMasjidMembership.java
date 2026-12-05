@@ -39,6 +39,10 @@ public class AdminMasjidMembership {
     @Column(name = "masjid_id", nullable = false)
     private UUID masjidId;
 
+    /** The admin who invited them from My account (null when our team set it up). */
+    @Column(name = "invited_by")
+    private UUID invitedBy;
+
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 

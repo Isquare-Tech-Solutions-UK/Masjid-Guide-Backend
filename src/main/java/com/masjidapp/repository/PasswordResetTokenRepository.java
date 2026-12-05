@@ -20,4 +20,9 @@ public interface PasswordResetTokenRepository extends JpaRepository<PasswordRese
     @Modifying
     @Query("UPDATE PasswordResetToken t SET t.usedAt = :now WHERE t.adminUserId = :adminUserId AND t.usedAt IS NULL")
     int retireOpenTokens(@Param("adminUserId") UUID adminUserId, @Param("now") LocalDateTime now);
+
+    /** The newest link of a kind for an admin (an invite's state comes from it). */
+    Optional<PasswordResetToken> findFirstByAdminUserIdAndPurposeOrderByCreatedAtDesc(UUID adminUserId, String purpose);
+
+    java.util.List<PasswordResetToken> findByAdminUserIdAndPurposeAndUsedAtAfter(UUID adminUserId, String purpose, java.time.LocalDateTime after);
 }

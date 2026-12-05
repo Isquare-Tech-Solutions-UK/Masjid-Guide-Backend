@@ -1,0 +1,79 @@
+package com.masjidapp.account;
+
+import com.masjidapp.dto.container.AuthRequestContainer;
+import com.masjidapp.dto.response.ApiResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.CookieValue;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.UUID;
+
+/** My account: your details, your password and the admins who can sign in to this masjid. */
+@RestController
+@RequestMapping("/admin/account")
+@RequiredArgsConstructor
+@Tag(name = "Admin Account", description = "My account and admin logins")
+@SecurityRequirement(name = "bearerAuth")
+public class AccountController {
+
+    private final AccountService service;
+    private final AuthRequestContainer auth;
+
+    @GetMapping
+    @Operation(summary = "Your details and this masjid's admins")
+    public ResponseEntity<ApiResponse<AccountView>> get() {
+        return ResponseEntity.ok(ApiResponse.success(service.view(auth.getAdminUser())));
+    }
+
+    @PutMapping("/details")
+    @Operation(summary = "Save your name, mobile and email",
+            description = "A new email is kept as pendingEmail until the link sent to it is opened (24 hours).")
+    public ResponseEntity<ApiResponse<AccountView>> details(@Valid @RequestBody AccountRequests.Details body) {
+        return ResponseEntity.ok(ApiResponse.success(service.updateDetails(auth.getAdminUser(), body)));
+    }
+
+    @PutMapping("/password")
+    @Operation(summary = "Change your password", description = "8+ characters with a number. Signs out every other device.")
+    public ResponseEntity<ApiResponse<Void>> password(@Valid @RequestBody AccountRequests.Password body,
+                                                      @CookieValue(name = "refreshToken", required = false) String refreshToken) {
+        service.changePassword(auth.getAdminUser(), body, refreshToken);
+        return ResponseEntity.ok(ApiResponse.success(null));
+    }
+
+    @PostMapping("/admins")
+    @Operation(summary = "Invite an admin", description = "They get an email with a link to choose a password (7 days).")
+    public ResponseEntity<ApiResponse<AccountView>> invite(@Valid @RequestBody AccountRequests.Invite body) {
+        return ResponseEntity.ok(ApiResponse.success(service.invite(auth.getAdminUser(), body)));
+    }
+
+    @PostMapping("/admins/{id}/resend")
+    @Operation(summary = "Send an invite again, with a fresh 7-day link")
+    public ResponseEntity<ApiResponse<AccountView>> resend(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(service.resend(auth.getAdminUser(), id)));
+    }
+
+    @DeleteMapping("/admins/{id}")
+    @Operation(summary = "Remove an admin or cancel an invite",
+            description = "Signs them out of this masjid at once. Not yourself, and never the last admin.")
+    public ResponseEntity<ApiResponse<AccountView>> remove(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(service.remove(auth.getAdminUser(), id)));
+    }
+
+    @PostMapping("/admins/{id}/restore")
+    @Operation(summary = "Undo a cancelled invite", description = "Within a minute of cancelling; the same link works again.")
+    public ResponseEntity<ApiResponse<AccountView>> restore(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(service.restoreInvite(auth.getAdminUser(), id)));
+    }
+}

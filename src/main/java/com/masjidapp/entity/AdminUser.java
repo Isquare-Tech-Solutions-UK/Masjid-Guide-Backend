@@ -71,6 +71,20 @@ public class AdminUser {
     @Column(name = "last_login_at")
     private LocalDateTime lastLoginAt;
 
+    /** Optional; shown to the team when they need to reach the admin. */
+    @Column(length = 30)
+    private String mobile;
+
+    /** A new email waiting for its confirmation link; sign-in uses {@link #email} until then. */
+    @Column(name = "pending_email", length = 255)
+    private String pendingEmail;
+
+    @Column(name = "pending_email_token_hash", length = 64)
+    private String pendingEmailTokenHash;
+
+    @Column(name = "pending_email_expires_at")
+    private LocalDateTime pendingEmailExpiresAt;
+
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 
