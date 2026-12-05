@@ -13,6 +13,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -62,5 +63,19 @@ public class AdminSettingsController {
     public ResponseEntity<ApiResponse<MasjidSettingsResponse>> updateLogo(@RequestParam("file") MultipartFile file) {
         log.info("POST /admin/settings/logo");
         return ResponseEntity.ok(ApiResponse.success(settingsService.updateLogo(file)));
+    }
+
+    @GetMapping("/donations")
+    @Operation(summary = "Get donation options", description = "Cover-the-fee, anonymous gifts and recent donors")
+    public ResponseEntity<ApiResponse<com.masjidapp.dto.settings.DonationOptions>> getDonationOptions() {
+        return ResponseEntity.ok(ApiResponse.success(settingsService.getDonationOptions()));
+    }
+
+    @PatchMapping("/donations")
+    @Operation(summary = "Change donation options", description = "Only the options sent change; each toggle saves on its own")
+    public ResponseEntity<ApiResponse<com.masjidapp.dto.settings.DonationOptions>> updateDonationOptions(
+            @RequestBody com.masjidapp.dto.settings.DonationOptions options) {
+        log.info("PATCH /admin/settings/donations {}", options);
+        return ResponseEntity.ok(ApiResponse.success(settingsService.updateDonationOptions(options)));
     }
 }

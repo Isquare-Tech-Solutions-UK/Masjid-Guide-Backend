@@ -103,6 +103,26 @@ public class MasjidSettings {
     @Column(name = "stripe_keys_updated_at")
     private Instant stripeKeysUpdatedAt;
 
+    /** Name of the admin who last saved or removed the Stripe keys. */
+    @Column(name = "stripe_keys_updated_by", length = 150)
+    private String stripeKeysUpdatedBy;
+
+    // ── Donation options (Donations & bank) ──
+    /** Donors may tick a box to cover the processing fee. */
+    @Column(name = "donations_cover_fee", nullable = false)
+    @Builder.Default
+    private boolean donationsCoverFee = true;
+
+    /** Donors may hide their name. */
+    @Column(name = "donations_anonymous", nullable = false)
+    @Builder.Default
+    private boolean donationsAnonymous = true;
+
+    /** Campaigns may list recent donors (first name and initial). */
+    @Column(name = "donations_recent_donors", nullable = false)
+    @Builder.Default
+    private boolean donationsRecentDonors = true;
+
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 

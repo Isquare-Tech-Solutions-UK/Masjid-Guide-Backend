@@ -11,7 +11,11 @@ import com.masjidapp.service.impl.StripeWebhookServiceImpl;
 import com.masjidapp.tenant.TenantContext;
 import com.masjidapp.tenant.TenantResolutionFilter;
 import com.masjidapp.tenant.TenantTestSupport;
+import com.stripe.model.Balance;
+import com.stripe.net.RequestOptions;
 import org.junit.jupiter.api.BeforeEach;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -28,6 +32,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.HexFormat;
 import java.util.UUID;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -89,6 +95,59 @@ class StripePerMasjidIntegrationTest {
                 .andExpect(status().isBadRequest());
         mvc.perform(admin(get("/admin/settings/stripe")))
                 .andExpect(jsonPath("$.data.connected").value(false));
+    }
+
+    @Test
+    void keyMistakesComeBackOnTheirField() throws Exception {
+        mvc.perform(admin(post("/admin/settings/stripe/keys/check"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"publishableKey\":\"nope\",\"secretKey\":\"sk_test_x\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.details.publishableKey").exists());
+        // No secret key is saved yet, so leaving it empty is an error on that field.
+        mvc.perform(admin(put("/admin/settings/stripe/keys"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"publishableKey\":\"pk_test_x\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.details.secretKey").exists());
+    }
+
+    @Test
+    void updatingKeepsTheSavedSecretsAndRecordsWhoChangedThem() throws Exception {
+        TenantContext.runAs(masjid.getId(), () -> {
+            MasjidSettings settings = settingsRepository.findByMasjidId(masjid.getId()).orElseThrow();
+            settings.setStripePublishableKey("pk_test_old");
+            settings.setStripeSecretKey("sk_test_0123456789abcd4f2a");
+            settings.setStripeKeyMode("test");
+            settingsRepository.save(settings);
+        });
+        try (MockedStatic<Balance> balance = Mockito.mockStatic(Balance.class)) {
+            balance.when(() -> Balance.retrieve(any(RequestOptions.class))).thenReturn(new Balance());
+            mvc.perform(admin(put("/admin/settings/stripe/keys"))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"publishableKey\":\"pk_test_new\",\"secretKey\":\"\",\"webhookSecret\":\"\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.publishableKey").value("pk_test_new"))
+                    .andExpect(jsonPath("$.data.secretKeyLast4").value("4f2a"))
+                    .andExpect(jsonPath("$.data.webhookConfigured").value(true))
+                    .andExpect(jsonPath("$.data.keysUpdatedBy").value(admin.getFullName() != null ? admin.getFullName() : admin.getEmail()));
+        }
+    }
+
+    @Test
+    void donationOptionsChangeOneAtATimeAndReachMembers() throws Exception {
+        mvc.perform(admin(get("/admin/settings/donations")))
+                .andExpect(jsonPath("$.data.coverFee").value(true))
+                .andExpect(jsonPath("$.data.anonymous").value(true))
+                .andExpect(jsonPath("$.data.recentDonors").value(true));
+        mvc.perform(admin(patch("/admin/settings/donations")).contentType(MediaType.APPLICATION_JSON).content("{\"anonymous\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.anonymous").value(false))
+                .andExpect(jsonPath("$.data.coverFee").value(true));
+        String path = "/member/stripe/donation-options";
+        mvc.perform(get(path).servletPath(path).header("X-API-KEY", "test-member-key").header(TenantResolutionFilter.HEADER, masjid.getSlug()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.anonymous").value(false));
     }
 
     @Test

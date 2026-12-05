@@ -188,4 +188,31 @@ public class SettingsServiceImpl implements SettingsService {
     private static String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value.trim();
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public com.masjidapp.dto.settings.DonationOptions getDonationOptions() {
+        return optionsOf(getSettingsEntity());
+    }
+
+    @Override
+    @Transactional
+    public com.masjidapp.dto.settings.DonationOptions updateDonationOptions(com.masjidapp.dto.settings.DonationOptions options) {
+        MasjidSettings settings = getSettingsEntity();
+        if (options.getCoverFee() != null) settings.setDonationsCoverFee(options.getCoverFee());
+        if (options.getAnonymous() != null) settings.setDonationsAnonymous(options.getAnonymous());
+        if (options.getRecentDonors() != null) settings.setDonationsRecentDonors(options.getRecentDonors());
+        MasjidSettings saved = settingsRepository.save(settings);
+        log.info("Updated donation options: coverFee={}, anonymous={}, recentDonors={}",
+                saved.isDonationsCoverFee(), saved.isDonationsAnonymous(), saved.isDonationsRecentDonors());
+        return optionsOf(saved);
+    }
+
+    private static com.masjidapp.dto.settings.DonationOptions optionsOf(MasjidSettings s) {
+        return com.masjidapp.dto.settings.DonationOptions.builder()
+                .coverFee(s.isDonationsCoverFee())
+                .anonymous(s.isDonationsAnonymous())
+                .recentDonors(s.isDonationsRecentDonors())
+                .build();
+    }
 }
