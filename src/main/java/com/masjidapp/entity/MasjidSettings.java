@@ -145,6 +145,26 @@ public class MasjidSettings {
     @Column(name = "website_published_by", length = 150)
     private String websitePublishedBy;
 
+    @Column(name = "website_show_prayer", nullable = false)
+    @Builder.Default
+    private boolean websiteShowPrayer = true;
+
+    @Column(name = "website_show_events", nullable = false)
+    @Builder.Default
+    private boolean websiteShowEvents = true;
+
+    @Column(name = "website_show_announcements", nullable = false)
+    @Builder.Default
+    private boolean websiteShowAnnouncements = true;
+
+    @Column(name = "website_show_donate", nullable = false)
+    @Builder.Default
+    private boolean websiteShowDonate = true;
+
+    @Column(name = "website_show_about", nullable = false)
+    @Builder.Default
+    private boolean websiteShowAbout = true;
+
     @Column(name = "tv_theme", nullable = false, length = 30)
     @Builder.Default
     private String tvTheme = "emerald";

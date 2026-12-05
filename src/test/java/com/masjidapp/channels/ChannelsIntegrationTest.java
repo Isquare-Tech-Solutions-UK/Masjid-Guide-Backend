@@ -118,6 +118,41 @@ class ChannelsIntegrationTest {
                 .andExpect(status().isNotFound());
     }
 
+    @Test
+    void websiteLookAndSectionsSaveAndSwitchingOnIsRecorded() throws Exception {
+        JsonNode o = data(get("/admin/channels"));
+        assertThat(o.at("/website/enabled").asBoolean()).isFalse();
+        assertThat(o.at("/website/look").asText()).isEqualTo("classic");
+        assertThat(o.at("/website/sections/donate").asBoolean()).isTrue();
+
+        mvc.perform(admin(put("/admin/channels/website")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"look\":\"neon\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.details.look").exists());
+
+        JsonNode saved = data(put("/admin/channels/website").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"look\":\"Heritage\",\"sections\":{\"prayerTimes\":true,\"events\":true,"
+                        + "\"announcements\":false,\"donate\":false,\"about\":true}}"));
+        assertThat(saved.at("/website/look").asText()).isEqualTo("heritage");
+        assertThat(saved.at("/website/sections/announcements").asBoolean()).isFalse();
+
+        JsonNode on = data(post("/admin/channels/website/on"));
+        assertThat(on.at("/website/enabled").asBoolean()).isTrue();
+        assertThat(on.at("/website/publishedAt").isNull()).isFalse();
+        assertThat(on.at("/website/publishedBy").asText()).isNotBlank();
+
+        mvc.perform(member(get("/member/website")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.enabled").value(true))
+                .andExpect(jsonPath("$.data.look").value("heritage"))
+                .andExpect(jsonPath("$.data.address").value(masjid.getSlug() + ".masjidguide.com"))
+                .andExpect(jsonPath("$.data.sections.donate").value(false));
+
+        JsonNode off = data(post("/admin/channels/website/off"));
+        assertThat(off.at("/website/enabled").asBoolean()).isFalse();
+        assertThat(off.at("/website/look").asText()).isEqualTo("heritage");
+    }
+
     private JsonNode data(MockHttpServletRequestBuilder request) throws Exception {
         String body = mvc.perform(admin(request)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         return objectMapper.readTree(body).at("/data");

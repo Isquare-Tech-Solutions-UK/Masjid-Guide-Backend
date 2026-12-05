@@ -17,7 +17,11 @@ public record ChannelsOverview(App app, Website website, Tv tv) {
                       String appStoreUrl, String playStoreUrl, String shareMessage, String shareLink) {
     }
 
-    public record Website(boolean enabled, String address, String look, Instant publishedAt, String publishedBy) {
+    /**
+     * @param publishedAt when it was last switched on (kept after it is switched off)
+     */
+    public record Website(boolean enabled, String address, String look, WebsiteSections sections,
+                          Instant publishedAt, String publishedBy) {
     }
 
     public record Tv(String theme, List<Screen> screens) {
