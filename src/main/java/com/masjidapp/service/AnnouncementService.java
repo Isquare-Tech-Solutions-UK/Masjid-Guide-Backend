@@ -18,7 +18,8 @@ public interface AnnouncementService {
 
     Page<AnnouncementResponse> getAdminAnnouncements(String status, LocalDateTime startDate, LocalDateTime endDate, String search, Pageable pageable);
 
-    Page<AnnouncementResponse> getMemberAnnouncements(LocalDateTime startDate, LocalDateTime endDate, Pageable pageable);
+    Page<AnnouncementResponse> getMemberAnnouncements(LocalDateTime startDate, LocalDateTime endDate,
+                                                     com.masjidapp.entity.Channel channel, Pageable pageable);
 
     AnnouncementResponse getAnnouncementById(UUID announcementId);
 

@@ -66,6 +66,8 @@ public class MemberEventController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startDate,
             @Parameter(description = "End date range (ISO-8601)")
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endDate,
+            @Parameter(description = "Where it is shown: app (default), website or tv")
+            @RequestParam(required = false) String channel,
             @Parameter(description = "Page number (0-indexed)", example = "0")
             @RequestParam(defaultValue = "0") int page,
             @Parameter(description = "Page size", example = "20")
@@ -85,7 +87,7 @@ public class MemberEventController {
 
         Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
         Page<EventResponse> pageResult = eventService.getMemberEvents(
-                upcoming, past, startDate, endDate, pageable);
+                upcoming, past, startDate, endDate, com.masjidapp.entity.Channel.parse(channel), pageable);
 
         Map<String, Object> data = new HashMap<>();
         data.put("content", pageResult.getContent());

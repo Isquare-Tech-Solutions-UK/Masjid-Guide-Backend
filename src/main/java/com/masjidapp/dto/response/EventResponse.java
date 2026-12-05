@@ -67,6 +67,12 @@ public class EventResponse {
     @JsonProperty("updatedAt")
     private LocalDateTime updatedAt;
 
+    private Boolean showOnApp;
+
+    private Boolean showOnWebsite;
+
+    private Boolean showOnTv;
+
     /**
      * Convert Event entity to EventResponse DTO.
      */
@@ -88,6 +94,9 @@ public class EventResponse {
                 .publishedAt(event.getPublishedAt())
                 .createdAt(event.getCreatedAt())
                 .updatedAt(event.getUpdatedAt())
+                .showOnApp(event.getChannels() == null || event.getChannels().isApp())
+                .showOnWebsite(event.getChannels() == null || event.getChannels().isWebsite())
+                .showOnTv(event.getChannels() == null || event.getChannels().isTv())
                 .build();
     }
 }

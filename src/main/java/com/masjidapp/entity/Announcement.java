@@ -69,6 +69,16 @@ public class Announcement {
     @JoinColumn(name = "created_by")
     private AdminUser createdBy;
 
+    /** Where it shows: the app, the masjid website, the TV. */
+    @jakarta.persistence.Embedded
+    @Builder.Default
+    private ChannelFlags channels = ChannelFlags.everywhere();
+
+    /** Shown first and highlighted by the app, website and TV. */
+    @Builder.Default
+    @Column(name = "is_important", nullable = false)
+    private boolean important = false;
+
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 

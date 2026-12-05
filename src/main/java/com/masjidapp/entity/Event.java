@@ -101,6 +101,11 @@ public class Event {
     @Column(name = "published_at")
     private LocalDateTime publishedAt;
 
+    /** Where it shows: the app, the masjid website, the TV. */
+    @jakarta.persistence.Embedded
+    @Builder.Default
+    private ChannelFlags channels = ChannelFlags.everywhere();
+
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 

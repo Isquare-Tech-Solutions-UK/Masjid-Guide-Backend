@@ -1,5 +1,8 @@
 package com.masjidapp.service.impl;
 
+import com.masjidapp.entity.Channel;
+import com.masjidapp.entity.ChannelFlags;
+
 import com.masjidapp.dto.request.CreateAnnouncementRequest;
 import com.masjidapp.dto.request.UpdateAnnouncementRequest;
 import com.masjidapp.dto.response.AnnouncementResponse;
@@ -51,6 +54,9 @@ public class AnnouncementServiceImpl implements AnnouncementService {
                 .scheduledAt(scheduledAt)
                 .status(status)
                 .createdBy(createdBy)
+                .channels(ChannelFlags.everywhere().with(
+                        request.getShowOnApp(), request.getShowOnWebsite(), request.getShowOnTv()))
+                .important(Boolean.TRUE.equals(request.getImportant()))
                 .build();
 
         Announcement saved = announcementRepository.save(announcement);
@@ -89,6 +95,11 @@ public class AnnouncementServiceImpl implements AnnouncementService {
         }
         if (StringUtils.hasText(request.getScheduledAt())) {
             announcement.setScheduledAt(parseDate(request.getScheduledAt()));
+        }
+        announcement.setChannels(announcement.getChannels().with(
+                request.getShowOnApp(), request.getShowOnWebsite(), request.getShowOnTv()));
+        if (request.getImportant() != null) {
+            announcement.setImportant(request.getImportant());
         }
 
         if (StringUtils.hasText(request.getStatus())) {
@@ -179,6 +190,7 @@ public class AnnouncementServiceImpl implements AnnouncementService {
     public Page<AnnouncementResponse> getMemberAnnouncements(
             LocalDateTime startDate,
             LocalDateTime endDate,
+            Channel channel,
             Pageable pageable) {
 
         log.debug("Fetching member announcements - startDate={}, endDate={}, page={}", startDate, endDate, pageable.getPageNumber());
@@ -187,14 +199,16 @@ public class AnnouncementServiceImpl implements AnnouncementService {
 
         List<Announcement> filtered = allAnnouncements.stream()
                 .filter(ann -> ann.getStatus() == AnnouncementStatus.sent)
+                .filter(ann -> ann.getChannels().shownOn(channel))
                 .filter(ann -> {
                     if (startDate != null && endDate != null) {
                         return (ann.getScheduledAt() != null) && !ann.getScheduledAt().isBefore(startDate) && !ann.getScheduledAt().isAfter(endDate);
                     }
                     return true;
                 })
-                // sort by createdAt DESC
-                .sorted(Comparator.comparing(Announcement::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
+                // important first, then newest first
+                .sorted(Comparator.comparing(Announcement::isImportant).reversed()
+                        .thenComparing(Announcement::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
                 .collect(Collectors.toList());
 
         int total = filtered.size();

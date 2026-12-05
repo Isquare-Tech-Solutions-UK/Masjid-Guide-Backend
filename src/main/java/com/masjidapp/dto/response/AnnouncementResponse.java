@@ -25,6 +25,10 @@ public class AnnouncementResponse {
     private LocalDateTime notificationSentAt;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    private Boolean showOnApp;
+    private Boolean showOnWebsite;
+    private Boolean showOnTv;
+    private Boolean important;
     /** Admin only: how many app installs opened it. */
     private Long readCount;
 
@@ -41,6 +45,10 @@ public class AnnouncementResponse {
                 .notificationSentAt(announcement.getNotificationSentAt())
                 .createdAt(announcement.getCreatedAt())
                 .updatedAt(announcement.getUpdatedAt())
+                .showOnApp(announcement.getChannels().isApp())
+                .showOnWebsite(announcement.getChannels().isWebsite())
+                .showOnTv(announcement.getChannels().isTv())
+                .important(announcement.isImportant())
                 .build();
     }
 }

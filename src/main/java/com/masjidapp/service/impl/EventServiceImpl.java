@@ -1,5 +1,8 @@
 package com.masjidapp.service.impl;
 
+import com.masjidapp.entity.Channel;
+import com.masjidapp.entity.ChannelFlags;
+
 import com.masjidapp.dto.request.CreateEventRequest;
 import com.masjidapp.dto.request.UpdateEventRequest;
 import com.masjidapp.dto.response.EventResponse;
@@ -74,6 +77,8 @@ public class EventServiceImpl implements EventService {
                 .venue(request.getVenue())
                 .status(status)
                 .createdBy(createdBy)
+                .channels(ChannelFlags.everywhere().with(
+                        request.getShowOnApp(), request.getShowOnWebsite(), request.getShowOnTv()))
                 .build();
 
         if (status == EventStatus.published) {
@@ -143,6 +148,8 @@ public class EventServiceImpl implements EventService {
         if (StringUtils.hasText(request.getVenue())) {
             event.setVenue(request.getVenue());
         }
+        event.setChannels(event.getChannels().with(
+                request.getShowOnApp(), request.getShowOnWebsite(), request.getShowOnTv()));
 
         // 4. Validate and apply status change
         if (StringUtils.hasText(request.getStatus())) {
@@ -296,6 +303,7 @@ public class EventServiceImpl implements EventService {
             Boolean past,
             LocalDateTime startDate,
             LocalDateTime endDate,
+            Channel channel,
             Pageable pageable) {
 
         log.debug("Fetching member events - upcoming={}, past={}, startDate={}, endDate={}, page={}, size={}",
@@ -307,6 +315,7 @@ public class EventServiceImpl implements EventService {
         List<Event> filtered = allEvents.stream()
                 // only published events (exclude drafts and others)
                 .filter(event -> event.getStatus() == EventStatus.published)
+                .filter(event -> event.getChannels().shownOn(channel))
                 // upcoming / past
                 .filter(event -> {
                     if (Boolean.TRUE.equals(upcoming)) {
@@ -490,6 +499,7 @@ public class EventServiceImpl implements EventService {
                 .description(event.getDescription())
                 .venue(event.getVenue())
                 .status(event.getStatus())
+                .channels(event.getChannels())
                 .createdBy(event.getCreatedBy())
                 .publishedAt(event.getPublishedAt())
                 .createdAt(event.getCreatedAt())

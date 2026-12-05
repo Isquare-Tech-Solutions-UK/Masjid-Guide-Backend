@@ -74,6 +74,7 @@ public interface EventService {
             Boolean past,
             LocalDateTime startDate,
             LocalDateTime endDate,
+            com.masjidapp.entity.Channel channel,
             Pageable pageable);
 
     /**
