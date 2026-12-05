@@ -1,5 +1,11 @@
 package com.masjidapp.service.impl;
 
+import java.time.LocalDate;
+import java.util.Map;
+import java.util.Locale;
+import java.util.LinkedHashMap;
+import java.util.EnumMap;
+import org.springframework.data.domain.PageRequest;
 import com.masjidapp.dto.campaign.CampaignDto;
 import com.masjidapp.dto.request.CampaignCreateRequest;
 import com.masjidapp.dto.request.CampaignUpdateRequest;
@@ -55,13 +61,85 @@ public class CampaignServiceImpl implements CampaignService {
         return toDtoWithComputedStats(campaign);
     }
 
+    @Override
+    public Page<CampaignDto> getAdminCampaigns(String filter, String search, Pageable pageable) {
+        Pageable unsorted = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
+        return campaignRepository.searchAdmin(statusesFor(filter), likePattern(search), unsorted)
+                .map(this::toDtoWithComputedStats);
+    }
+
+    @Override
+    public Map<String, Long> countAdminCampaigns(String search) {
+        Map<CampaignStatus, Long> byStatus = new EnumMap<>(CampaignStatus.class);
+        for (Object[] row : campaignRepository.countByStatusMatching(likePattern(search))) {
+            byStatus.put((CampaignStatus) row[0], (Long) row[1]);
+        }
+        Map<String, Long> counts = new LinkedHashMap<>();
+        counts.put("all", byStatus.values().stream().mapToLong(Long::longValue).sum());
+        counts.put("active", byStatus.getOrDefault(CampaignStatus.active, 0L) + byStatus.getOrDefault(CampaignStatus.paused, 0L));
+        counts.put("draft", byStatus.getOrDefault(CampaignStatus.draft, 0L));
+        counts.put("completed", byStatus.getOrDefault(CampaignStatus.completed, 0L));
+        counts.put("ended", byStatus.getOrDefault(CampaignStatus.cancelled, 0L));
+        return counts;
+    }
+
+    static List<CampaignStatus> statusesFor(String filter) {
+        if (filter == null || filter.isBlank() || filter.equals("all")) return List.of(CampaignStatus.values());
+        return switch (filter) {
+            case "active" -> List.of(CampaignStatus.active, CampaignStatus.paused);
+            case "draft" -> List.of(CampaignStatus.draft);
+            case "completed" -> List.of(CampaignStatus.completed);
+            case "ended" -> List.of(CampaignStatus.cancelled);
+            default -> throw new MARequestException("Unknown campaign filter: " + filter);
+        };
+    }
+
+    static String likePattern(String search) {
+        String q = search == null ? "" : search.trim().toLowerCase(Locale.ROOT)
+                .replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+        return "%" + q + "%";
+    }
+
     private CampaignDto toDtoWithComputedStats(Campaign campaign) {
         BigDecimal computedRaised = donationRepository.sumCompletedAmountsByCampaignId(campaign.getId());
         long computedDonorCount = donationRepository.countCompletedByCampaignId(campaign.getId());
         CampaignDto dto = CampaignDto.toDto(campaign);
         dto.setRaisedAmount(computedRaised);
         dto.setDonorCount((int) computedDonorCount);
+        if (computedDonorCount > 0) {
+            long covered = donationRepository.countCompletedCoverFeeByCampaignId(campaign.getId());
+            dto.setFeeCoveredPercent((int) Math.round(covered * 100.0 / computedDonorCount));
+        }
         return dto;
+    }
+
+    /** Apply the display options that both create and update take; null keeps the current value. */
+    private static void applyOptions(Campaign c, Boolean app, Boolean website, Boolean tv, Boolean closeOnGoal,
+                                     List<Integer> amounts, Boolean recentDonors) {
+        if (app != null) c.setShowOnApp(app);
+        if (website != null) c.setShowOnWebsite(website);
+        if (tv != null) c.setShowOnTv(tv);
+        if (!c.isShowOnApp() && !c.isShowOnWebsite() && !c.isShowOnTv()) {
+            throw new MARequestException("Choose at least one place to show the campaign.");
+        }
+        if (closeOnGoal != null) c.setCloseOnGoal(closeOnGoal);
+        if (amounts != null) {
+            c.setSuggestedAmounts(amounts.stream().distinct().sorted().map(String::valueOf)
+                    .collect(java.util.stream.Collectors.joining(",")));
+        }
+        if (recentDonors != null) c.setShowRecentDonors(recentDonors);
+    }
+
+    private static void checkDescription(String description) {
+        if (description == null || description.isBlank()) {
+            throw new MARequestException("Say why it matters: two or three sentences on what the money pays for.");
+        }
+    }
+
+    private static void checkDates(LocalDate start, LocalDate end) {
+        if (start != null && end != null && end.isBefore(start)) {
+            throw new MARequestException("The end date can't be before the start date.");
+        }
     }
 
     @Override
@@ -86,14 +164,21 @@ public class CampaignServiceImpl implements CampaignService {
                 campaignBuilder.status(CampaignStatus.draft);
             }
 
+            checkDescription(request.getDescription());
+            checkDates(request.getStartDate(), request.getEndDate());
             AdminUser adminUser = Optional.of(securityUtil.getUserName())
                     .flatMap(adminUserRepository::findByEmail)
                     .orElseThrow(() -> new ResourceNotFoundException("User not found"));
             campaignBuilder.createdBy(adminUser);
 
-            Campaign saved = campaignRepository.save(campaignBuilder.build());
+            Campaign campaign = campaignBuilder.build();
+            applyOptions(campaign, request.getShowOnApp(), request.getShowOnWebsite(), request.getShowOnTv(),
+                    request.getCloseOnGoal(), request.getSuggestedAmounts(), request.getShowRecentDonors());
+            Campaign saved = campaignRepository.save(campaign);
             log.info("Campaign created with id: {}", saved.getId());
             return CampaignDto.toDto(saved);
+        } catch (MARequestException e) {
+            throw e;
         } catch (Exception e) {
             throw new MARequestException("Failed to create campaign: " + e.getMessage(), e);
         }
@@ -131,9 +216,15 @@ public class CampaignServiceImpl implements CampaignService {
         campaign.setDescription(request.getDescription());
         campaign.setCategory(request.getCategory());
         campaign.setGoalAmount(request.getGoalAmount());
+        checkDescription(request.getDescription());
+        checkDates(request.getStartDate(), request.getEndDate());
+        campaign.setStartDate(request.getStartDate());
+        campaign.setEndDate(request.getEndDate());
+        applyOptions(campaign, request.getShowOnApp(), request.getShowOnWebsite(), request.getShowOnTv(),
+                request.getCloseOnGoal(), request.getSuggestedAmounts(), request.getShowRecentDonors());
         campaign.setStatus(request.getStatus());
         campaign.setUpdatedAt(Instant.now());
-        return CampaignDto.toDto(campaign);
+        return toDtoWithComputedStats(campaign);
     }
 
     @Override
@@ -159,9 +250,14 @@ public class CampaignServiceImpl implements CampaignService {
             campaign.setEndedAt(Instant.now());
         }
 
+        if (request.getStatus() == CampaignStatus.cancelled || request.getStatus() == CampaignStatus.completed) {
+            String thanks = request.getThankYouMessage();
+            campaign.setThankYouMessage(thanks == null || thanks.isBlank() ? null : thanks.trim());
+        }
         campaign.setStatus(request.getStatus());
+        campaign.setUpdatedAt(Instant.now());
         campaignRepository.save(campaign);
-        return CampaignDto.toDto(campaign);
+        return toDtoWithComputedStats(campaign);
     }
 
     @Override

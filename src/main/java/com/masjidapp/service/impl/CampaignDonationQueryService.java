@@ -25,12 +25,28 @@ public class CampaignDonationQueryService {
     private final DonationRepository donationRepository;
 
     public Page<CampaignDto> getActivePausedCampaigns(Pageable pageable) {
-        return campaignRepository.findByStatusInOrderByStartDateDescEndDateAsc(pageable,
-                List.of(CampaignStatus.active, CampaignStatus.paused)).map(CampaignDto::toDto);
+        return getActivePausedCampaigns(null, pageable);
     }
 
-    public Page<DonationDto> getCampaignDonationSummary(UUID uuid, Pageable pageable) {
-        Page<Donation> donations = donationRepository.findByCampaignId(uuid, newestFirst(pageable));
+    /** Live campaigns for one place they show: app, website or tv (all when null). */
+    public Page<CampaignDto> getActivePausedCampaigns(String channel, Pageable pageable) {
+        List<CampaignStatus> live = List.of(CampaignStatus.active, CampaignStatus.paused);
+        if (channel == null || channel.isBlank()) {
+            return campaignRepository.findByStatusInOrderByStartDateDescEndDateAsc(pageable, live).map(CampaignDto::toDto);
+        }
+        Page<com.masjidapp.entity.Campaign> page = switch (channel) {
+            case "app" -> campaignRepository.findByStatusInAndShowOnAppTrueOrderByStartDateDescEndDateAsc(live, pageable);
+            case "website" -> campaignRepository.findByStatusInAndShowOnWebsiteTrueOrderByStartDateDescEndDateAsc(live, pageable);
+            case "tv" -> campaignRepository.findByStatusInAndShowOnTvTrueOrderByStartDateDescEndDateAsc(live, pageable);
+            default -> throw new com.masjidapp.exception.MARequestException("Unknown channel: " + channel);
+        };
+        return page.map(CampaignDto::toDto);
+    }
+
+    public Page<DonationDto> getCampaignDonationSummary(UUID uuid, String search, Pageable pageable) {
+        Page<Donation> donations = search == null || search.isBlank()
+                ? donationRepository.findByCampaignId(uuid, newestFirst(pageable))
+                : donationRepository.searchNamedByCampaignId(uuid, CampaignServiceImpl.likePattern(search), newestFirst(pageable));
         return donations.map(DonationDto::toDto);
     }
 

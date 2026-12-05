@@ -43,8 +43,10 @@ public class DonationController {
             description = "Returns a paginated list of active and paused campaigns available for member donations."
     )
     public ResponseEntity<ApiResponse<Map<String, Object>>> getActivePausedCampaigns(
+            @io.swagger.v3.oas.annotations.Parameter(description = "Only campaigns shown on app, website or tv; all when left out")
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String channel,
             @ParameterObject @PageableDefault(page = 0, size = 5) Pageable pageable) {
-        Page<CampaignDto> pageResult = campaignDonationQueryService.getActivePausedCampaigns(pageable);
+        Page<CampaignDto> pageResult = campaignDonationQueryService.getActivePausedCampaigns(channel, pageable);
         Map<String, Object> data = new HashMap<>();
         data.put("content", pageResult.getContent());
         data.put("pagination", buildPagination(pageResult));

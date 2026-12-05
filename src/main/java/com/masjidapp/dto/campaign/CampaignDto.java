@@ -1,5 +1,7 @@
 package com.masjidapp.dto.campaign;
 
+import java.util.List;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.masjidapp.dto.response.AdminUserResponse;
 import com.masjidapp.entity.Campaign;
 import com.masjidapp.entity.CampaignStatus;
@@ -29,6 +31,16 @@ public class CampaignDto {
     private Instant updatedAt;
     private Instant endedAt;
     private Instant publishedAt;
+    private boolean showOnApp;
+    private boolean showOnWebsite;
+    private boolean showOnTv;
+    private boolean closeOnGoal;
+    private List<Integer> suggestedAmounts;
+    private boolean showRecentDonors;
+    private String thankYouMessage;
+    /** Admin only: share of completed gifts whose donor covered the fee, 0-100. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Integer feeCoveredPercent;
 
     public static CampaignDto toDto(Campaign campaign) {
         return CampaignDto.builder()
@@ -48,6 +60,20 @@ public class CampaignDto {
                 .endedAt(campaign.getEndedAt())
                 .createdAt(campaign.getCreatedAt())
                 .updatedAt(campaign.getUpdatedAt())
+                .showOnApp(campaign.isShowOnApp())
+                .showOnWebsite(campaign.isShowOnWebsite())
+                .showOnTv(campaign.isShowOnTv())
+                .closeOnGoal(campaign.isCloseOnGoal())
+                .suggestedAmounts(parseAmounts(campaign.getSuggestedAmounts()))
+                .showRecentDonors(campaign.isShowRecentDonors())
+                .thankYouMessage(campaign.getThankYouMessage())
                 .build();
+    }
+
+    public static List<Integer> parseAmounts(String csv) {
+        if (csv == null || csv.isBlank()) return List.of();
+        return java.util.Arrays.stream(csv.split(","))
+                .map(String::trim).filter(x -> !x.isEmpty())
+                .map(Integer::valueOf).toList();
     }
 }
