@@ -2,6 +2,7 @@ package com.masjidapp.controller.admin;
 
 import com.masjidapp.dto.request.ChangePasswordRequest;
 import com.masjidapp.dto.request.ForgotPasswordRequest;
+import com.masjidapp.dto.request.ResetLinkCheckRequest;
 import com.masjidapp.dto.request.ResetPasswordRequest;
 import com.masjidapp.dto.request.LoginRequest;
 import com.masjidapp.dto.response.AdminUserResponse;
@@ -9,6 +10,7 @@ import com.masjidapp.dto.response.ApiResponse;
 import com.masjidapp.dto.response.LoginResponse;
 import com.masjidapp.dto.response.MessageResponse;
 import com.masjidapp.dto.response.RefreshTokenResponse;
+import com.masjidapp.dto.response.ResetLinkResponse;
 import com.masjidapp.entity.AdminUser;
 import com.masjidapp.repository.AdminUserRepository;
 import com.masjidapp.service.AuthService;
@@ -55,12 +57,22 @@ public class AdminAuthController {
      * POST /admin/auth/forgot-password
      * Always answers the same, whether or not the email is an admin.
      */
-    @Operation(summary = "Forgot Password", description = "Emails a one-hour reset link if the email belongs to an admin. The answer is the same either way.")
+    @Operation(summary = "Forgot Password", description = "Emails a 30-minute reset link if the email belongs to an admin. The answer is the same either way.")
     @PostMapping("/forgot-password")
     public ResponseEntity<ApiResponse<MessageResponse>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
         passwordResetService.requestReset(request.getEmail());
         return ResponseEntity.ok(ApiResponse.success(
                 MessageResponse.of("If that email belongs to an admin, a reset link is on its way.")));
+    }
+
+    /**
+     * POST /admin/auth/reset-password/check
+     * Who a reset or invitation link is for, and whether it has expired.
+     */
+    @Operation(summary = "Check a reset link", description = "Answers the link's email and purpose, and whether it is expired (used, replaced by a newer link, or past its 30 minutes). An unknown token fails with TOKEN_EXPIRED.")
+    @PostMapping("/reset-password/check")
+    public ResponseEntity<ApiResponse<ResetLinkResponse>> checkResetLink(@Valid @RequestBody ResetLinkCheckRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(passwordResetService.checkLink(request.getToken())));
     }
 
     /**

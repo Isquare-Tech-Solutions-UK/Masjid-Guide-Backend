@@ -18,6 +18,7 @@ import com.masjidapp.repository.AdminUserRepository;
 import com.masjidapp.repository.MasjidRepository;
 import com.masjidapp.repository.RefreshTokenRepository;
 import com.masjidapp.security.JwtTokenProvider;
+import com.masjidapp.security.LoginThrottle;
 import com.masjidapp.service.AuthService;
 import com.masjidapp.tenant.TenantContext;
 import lombok.RequiredArgsConstructor;
@@ -43,6 +44,7 @@ import java.util.UUID;
 public class AuthServiceImpl implements AuthService {
 
     private final AuthenticationManager authenticationManager;
+    private final LoginThrottle loginThrottle;
     private final AdminUserRepository adminUserRepository;
     private final RefreshTokenRepository refreshTokenRepository;
     private final JwtTokenProvider jwtTokenProvider;
@@ -51,18 +53,18 @@ public class AuthServiceImpl implements AuthService {
     private final MasjidRepository masjidRepository;
 
     @Override
-    @Transactional
+    @Transactional(noRollbackFor = {InvalidCredentialsException.class, com.masjidapp.exception.AccountLockedException.class})
     public LoginResponse login(LoginRequest request) {
         log.debug("Attempting login for email: {}", request.getEmail());
 
         // Find user by email
-        AdminUser adminUser = adminUserRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new InvalidCredentialsException("Invalid email or password"));
-
-        // Check if account is locked
-        if (adminUser.isLocked()) {
-            throw new InvalidCredentialsException("Account is locked. Please try again later.");
+        AdminUser adminUser = adminUserRepository.findByEmail(request.getEmail()).orElse(null);
+        if (adminUser == null) {
+            throw loginThrottle.unknownEmail(request.getEmail());
         }
+
+        // Paused after too many wrong passwords
+        loginThrottle.checkNotLocked(adminUser);
 
         // Check if account is active
         if (!adminUser.isActive()) {
@@ -79,7 +81,7 @@ public class AuthServiceImpl implements AuthService {
             );
         } catch (BadCredentialsException e) {
             log.warn("Failed login attempt for email: {}", request.getEmail());
-            throw new InvalidCredentialsException("Invalid email or password");
+            throw loginThrottle.wrongPassword(adminUser);
         }
 
         // The admin must belong to the masjid this login is for (from the subdomain
