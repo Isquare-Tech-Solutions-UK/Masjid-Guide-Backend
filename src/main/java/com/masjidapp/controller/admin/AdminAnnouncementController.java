@@ -72,6 +72,27 @@ public class AdminAnnouncementController {
                 .body(ApiResponse.success(response));
     }
 
+    @Operation(summary = "Count Announcements (Admin)", description = "Counts for the filter tabs: all, draft, scheduled and sent, with the same search as the list.")
+    @GetMapping("/counts")
+    public ResponseEntity<ApiResponse<Map<String, Long>>> countAnnouncements(
+            @Parameter(description = "Same search as the list") @RequestParam(required = false) String search) {
+        return ResponseEntity.ok(ApiResponse.success(announcementService.countAdminAnnouncements(search)));
+    }
+
+    public record WebsiteAndTvRequest(
+            @Schema(description = "Show on the website; omit to keep") Boolean showOnWebsite,
+            @Schema(description = "Show on the masjid TV; omit to keep") Boolean showOnTv) {
+    }
+
+    @Operation(summary = "Show or hide on website and TV", description = "Takes an announcement off the website and TV (or back on, for undo). The app keeps it and no push is sent. Works on sent announcements too.")
+    @PatchMapping("/{id}/channels")
+    public ResponseEntity<ApiResponse<AnnouncementResponse>> setWebsiteAndTv(
+            @Parameter(description = "UUID of the announcement", required = true) @PathVariable UUID id,
+            @RequestBody WebsiteAndTvRequest request) {
+        AnnouncementResponse updated = announcementService.setWebsiteAndTv(id, request.showOnWebsite(), request.showOnTv());
+        return ResponseEntity.ok(ApiResponse.success(withReadCounts(List.of(updated)).get(0)));
+    }
+
     @Operation(summary = "List Announcements (Admin)", description = "Returns all announcements with optional filters and pagination.")
     @GetMapping
     public ResponseEntity<ApiResponse<Map<String, Object>>> getAnnouncementsForAdmin(
@@ -101,7 +122,7 @@ public class AdminAnnouncementController {
             @Parameter(description = "UUID of the announcement", required = true) @PathVariable UUID id) {
         log.info("Fetching announcement by ID: {}", id);
 
-        AnnouncementResponse response = announcementService.getAnnouncementById(id);
+        AnnouncementResponse response = announcementService.getAdminAnnouncementById(id);
 
         return ResponseEntity.ok(ApiResponse.success(withReadCounts(List.of(response)).get(0)));
     }

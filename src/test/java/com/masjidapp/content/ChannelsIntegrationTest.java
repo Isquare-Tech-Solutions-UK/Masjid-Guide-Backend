@@ -25,6 +25,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -72,8 +73,8 @@ class ChannelsIntegrationTest {
                 .andExpect(jsonPath("$.data.showOnTv").value(false))
                 .andExpect(jsonPath("$.data.important").value(true));
 
-        // An update changes only what it names.
-        mvc.perform(admin(put("/admin/announcements/" + everywhere)).contentType(MediaType.APPLICATION_JSON)
+        // A sent one can still come off the website; only what is named changes.
+        mvc.perform(admin(patch("/admin/announcements/" + everywhere + "/channels")).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"showOnWebsite\":false}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.showOnWebsite").value(false))

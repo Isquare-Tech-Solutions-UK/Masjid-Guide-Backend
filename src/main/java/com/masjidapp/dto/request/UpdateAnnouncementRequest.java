@@ -36,4 +36,7 @@ public class UpdateAnnouncementRequest {
 
     @io.swagger.v3.oas.annotations.media.Schema(description = "Important: shown first and highlighted (default false)")
     private Boolean important;
+
+    @io.swagger.v3.oas.annotations.media.Schema(description = "Optional link shown with the announcement, http(s), at most 500 characters" + ". Omit to keep, send empty to clear")
+    private String link;
 }

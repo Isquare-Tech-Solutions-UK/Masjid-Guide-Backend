@@ -35,6 +35,14 @@ public interface AnnouncementService {
      */
     int notifyAnnouncement(UUID announcementId);
 
+    AnnouncementResponse getAdminAnnouncementById(UUID announcementId);
+
+    /** Counts for the admin filter tabs: all, draft, scheduled, sent. */
+    java.util.Map<String, Long> countAdminAnnouncements(String search);
+
+    /** Show or hide it on the website and TV; the app is not affected. Null keeps a flag. */
+    AnnouncementResponse setWebsiteAndTv(UUID announcementId, Boolean showOnWebsite, Boolean showOnTv);
+
     /**
      * Sends every scheduled announcement of the current masjid that is due at
      * {@code now} (the masjid's local wall-clock time): marks it sent and pushes it.
