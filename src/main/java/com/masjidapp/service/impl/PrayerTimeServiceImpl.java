@@ -42,6 +42,7 @@ public class PrayerTimeServiceImpl implements PrayerTimeService {
 
     private final PrayerTimeRepository prayerTimeRepository;
     private final FcmService fcmService;
+    private final com.masjidapp.jumuah.JumuahService jumuahService;
 
     /**
      * Ordered list of prayer names to iterate when computing nextPrayer.
@@ -97,7 +98,7 @@ public class PrayerTimeServiceImpl implements PrayerTimeService {
                 .date(date)
                 .hijriDate(request.getHijriDate())
                 .prayers(request.getPrayers())
-                .jumuahTimes(request.getJumuahTimes())
+                .jumuahTimes(checkJumuah(date, request.getJumuahTimes()))
                 .build();
 
         PrayerTime saved = prayerTimeRepository.save(prayerTime);
@@ -128,7 +129,7 @@ public class PrayerTimeServiceImpl implements PrayerTimeService {
                     PrayerTime prayerTime = existing.get();
                     prayerTime.setHijriDate(entry.getHijriDate());
                     prayerTime.setPrayers(entry.getPrayers());
-                    prayerTime.setJumuahTimes(entry.getJumuahTimes());
+                    prayerTime.setJumuahTimes(checkJumuah(date, entry.getJumuahTimes()));
                     prayerTimeRepository.save(prayerTime);
                     updated++;
                 } else {
@@ -137,7 +138,7 @@ public class PrayerTimeServiceImpl implements PrayerTimeService {
                             .date(date)
                             .hijriDate(entry.getHijriDate())
                             .prayers(entry.getPrayers())
-                            .jumuahTimes(entry.getJumuahTimes())
+                            .jumuahTimes(checkJumuah(date, entry.getJumuahTimes()))
                             .build();
                     prayerTimeRepository.save(prayerTime);
                     created++;
@@ -182,7 +183,7 @@ public class PrayerTimeServiceImpl implements PrayerTimeService {
             prayerTime.setPrayers(request.getPrayers());
         }
         if (request.getJumuahTimes() != null) {
-            prayerTime.setJumuahTimes(request.getJumuahTimes());
+            prayerTime.setJumuahTimes(checkJumuah(prayerTime.getDate(), request.getJumuahTimes()));
         }
 
         PrayerTime saved = prayerTimeRepository.save(prayerTime);
@@ -220,8 +221,9 @@ public class PrayerTimeServiceImpl implements PrayerTimeService {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Prayer times not found for today: " + today));
 
-        MemberPrayerTimeResponse response = MemberPrayerTimeResponse.fromEntity(prayerTime);
+        MemberPrayerTimeResponse response = member(prayerTime, jumuahService.standing());
         response.setNextPrayer(computeNextPrayer(prayerTime.getPrayers()));
+        response.setNextJumuah(jumuahService.next(today));
 
         return response;
     }
@@ -236,7 +238,7 @@ public class PrayerTimeServiceImpl implements PrayerTimeService {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Prayer times not found for date: " + targetDate));
 
-        MemberPrayerTimeResponse response = MemberPrayerTimeResponse.fromEntity(prayerTime);
+        MemberPrayerTimeResponse response = member(prayerTime, jumuahService.standing());
 
         // nextPrayer is only meaningful for the current day
         if (targetDate.equals(LocalDate.now())) {
@@ -258,8 +260,9 @@ public class PrayerTimeServiceImpl implements PrayerTimeService {
         List<PrayerTime> prayerTimes = prayerTimeRepository
                 .findByDateBetweenOrderByDateAsc(weekStart, weekEnd);
 
+        com.fasterxml.jackson.databind.JsonNode standing = jumuahService.standing();
         return prayerTimes.stream()
-                .map(MemberPrayerTimeResponse::fromEntity)
+                .map(prayerTime -> member(prayerTime, standing))
                 .collect(Collectors.toList());
     }
 
@@ -279,8 +282,9 @@ public class PrayerTimeServiceImpl implements PrayerTimeService {
         List<PrayerTime> prayerTimes = prayerTimeRepository
                 .findByDateBetweenOrderByDateAsc(monthStart, monthEnd);
 
+        com.fasterxml.jackson.databind.JsonNode standing = jumuahService.standing();
         return prayerTimes.stream()
-                .map(MemberPrayerTimeResponse::fromEntity)
+                .map(prayerTime -> member(prayerTime, standing))
                 .collect(Collectors.toList());
     }
 
@@ -307,6 +311,23 @@ public class PrayerTimeServiceImpl implements PrayerTimeService {
         } catch (Exception e) {
             log.error("Failed to send prayer time notification. updatedMonth={}, error={}", yearMonth, e.getMessage(), e);
         }
+    }
+
+    /** Member view of a day: a Friday without its own Jumu'ah times shows the masjid's standing ones. */
+    private MemberPrayerTimeResponse member(PrayerTime prayerTime, JsonNode standingJumuah) {
+        MemberPrayerTimeResponse response = MemberPrayerTimeResponse.fromEntity(prayerTime);
+        response.setJumuahTimes(jumuahService.forDay(prayerTime.getDate(), prayerTime.getJumuahTimes(), standingJumuah));
+        return response;
+    }
+
+    /** Checks and tidies Jumu'ah times; only a Friday may have them. */
+    private JsonNode checkJumuah(LocalDate date, JsonNode raw) {
+        JsonNode slots = com.masjidapp.jumuah.JumuahSlots.normalise(raw);
+        if (slots != null && date.getDayOfWeek() != DayOfWeek.FRIDAY) {
+            throw new IllegalArgumentException("Jumu'ah times are only for Fridays; " + date + " is a "
+                    + date.getDayOfWeek().getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH));
+        }
+        return slots;
     }
 
     /**

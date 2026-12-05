@@ -34,11 +34,11 @@ class TimetableCsvTest {
     void acceptsLooseHeadersUkDatesTwelveHourTimesSemicolonsAndABom() {
         String csv = "﻿Date;Fajr Athan;Fajr Jamah;Dhuhr Start;Dhuhr Jamat;Asr Start;Asr Jamaah;"
                 + "Maghrib Start;Maghrib Jamaah;Isha Start;Isha Jamaah;Jummah 1 Khutba;Jummah 1 Jamaah\r\n"
-                + "05/12/2026;6:11 am;6.40;12:06;1:00 pm;1:50 pm;2:15 PM;15:51;15:56;17:31;19:00;;13:00\r\n";
+                + "04/12/2026;6:11 am;6.40;12:06;1:00 pm;1:50 pm;2:15 PM;15:51;15:56;17:31;19:00;;13:00\r\n";
         TimetableCsv.Result result = read(csv);
         assertThat(result.problems()).isEmpty();
         TimetableCsv.Day day = result.days().get(0);
-        assertThat(day.date()).isEqualTo(LocalDate.of(2026, 12, 5));
+        assertThat(day.date()).isEqualTo(LocalDate.of(2026, 12, 4));
         assertThat(day.prayers().at("/fajr/athan").asText()).isEqualTo("06:11");
         assertThat(day.prayers().at("/fajr/jamah").asText()).isEqualTo("06:40");
         assertThat(day.prayers().at("/zuhr/jamah").asText()).isEqualTo("13:00");
