@@ -31,6 +31,9 @@ public class AdminTvController {
     /** @param name what to call the screen, e.g. Main hall; "Screen N" when left out */
     public record PairRequest(@NotBlank(message = "Enter the code shown on the TV") String code,
                               @Size(max = 40, message = "Keep the name under 40 characters") String name) {
+        public PairRequest(String code) {
+            this(code, null);
+        }
     }
 
     @Operation(summary = "Pair a TV", description = "Links the TV showing this code to the signed-in admin's masjid.")
