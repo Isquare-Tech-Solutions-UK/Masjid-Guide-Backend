@@ -73,6 +73,11 @@ public class EventResponse {
 
     private Boolean showOnTv;
 
+    /** When it was cancelled; null unless status is cancelled. */
+    private LocalDateTime cancelledAt;
+
+    private String cancelReason;
+
     /** How the event repeats; null for a one-off event. */
     private com.masjidapp.events.RepeatResponse repeat;
 
@@ -100,6 +105,8 @@ public class EventResponse {
                 .showOnApp(event.getChannels() == null || event.getChannels().isApp())
                 .showOnWebsite(event.getChannels() == null || event.getChannels().isWebsite())
                 .showOnTv(event.getChannels() == null || event.getChannels().isTv())
+                .cancelledAt(event.getCancelledAt())
+                .cancelReason(event.getCancelReason())
                 .repeat(com.masjidapp.events.RepeatResponse.of(event.getSeries()))
                 .build();
     }

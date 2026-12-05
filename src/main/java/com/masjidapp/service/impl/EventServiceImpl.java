@@ -309,6 +309,7 @@ public class EventServiceImpl implements EventService {
             LocalDateTime startDate,
             LocalDateTime endDate,
             Channel channel,
+            boolean includeCancelled,
             Pageable pageable) {
 
         log.debug("Fetching member events - upcoming={}, past={}, startDate={}, endDate={}, page={}, size={}",
@@ -318,8 +319,9 @@ public class EventServiceImpl implements EventService {
         LocalDateTime now = LocalDateTime.now();
 
         List<Event> filtered = allEvents.stream()
-                // only published events (exclude drafts and others)
-                .filter(event -> event.getStatus() == EventStatus.published)
+                // published events, and on request ones cancelled after publishing
+                .filter(event -> event.getStatus() == EventStatus.published
+                        || (includeCancelled && event.getStatus() == EventStatus.cancelled && event.getPublishedAt() != null))
                 .filter(event -> event.getChannels().shownOn(channel))
                 // upcoming / past
                 .filter(event -> {
@@ -338,8 +340,14 @@ public class EventServiceImpl implements EventService {
                     }
                     return true;
                 })
-                // sort by createdAt DESC
-                .sorted(Comparator.comparing(Event::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
+                // Upcoming: soonest first, so the next event leads (a repeating event's
+                // occurrences share their creation time). Past: latest first.
+                // Otherwise newest created first, as before.
+                .sorted(Boolean.TRUE.equals(upcoming)
+                        ? Comparator.comparing(Event::getDate)
+                        : Boolean.TRUE.equals(past)
+                        ? Comparator.comparing(Event::getDate).reversed()
+                        : Comparator.comparing(Event::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
                 .collect(Collectors.toList());
 
         int total = filtered.size();
@@ -417,6 +425,75 @@ public class EventServiceImpl implements EventService {
      * @param onCommit   run if the transaction committed (may be null)
      * @param onRollback run if it rolled back or ended in an unknown state (may be null)
      */
+    @Override
+    @Transactional
+    public EventResponse cancelEvent(UUID eventId, String reason, boolean notify, boolean andFollowing,
+                                     AdminUser cancelledBy, String ipAddress, String userAgent) {
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new ResourceNotFoundException("Event not found with id: " + eventId));
+        if (event.getStatus() == EventStatus.cancelled) {
+            throw new IllegalArgumentException("This event is already cancelled");
+        }
+        LocalDateTime now = LocalDateTime.now(currentMasjid.zone());
+        LocalDateTime end = event.getEndDate() != null ? event.getEndDate() : event.getDate();
+        if (event.getStatus() == EventStatus.completed || end.isBefore(now)) {
+            throw new IllegalArgumentException("This event has already happened");
+        }
+        String why = StringUtils.hasText(reason) ? reason.trim() : null;
+        if (why != null && why.length() > 500) {
+            throw new IllegalArgumentException("Reason must be at most 500 characters");
+        }
+
+        List<Event> cancelled = new java.util.ArrayList<>();
+        cancelled.add(event);
+        if (andFollowing && event.getSeries() != null) {
+            eventRepository.findBySeriesIdAndDateAfterOrderByDateAsc(event.getSeries().getId(), event.getDate())
+                    .stream()
+                    .filter(e -> e.getStatus() != EventStatus.cancelled && e.getStatus() != EventStatus.completed)
+                    .forEach(cancelled::add);
+            eventSeriesService.endBefore(event.getSeries(), event.getDate().toLocalDate().plusDays(1));
+        }
+        boolean wasPublished = event.getStatus() == EventStatus.published;
+        Event oldSnapshot = snapshotEvent(event);
+        LocalDateTime cancelledAt = LocalDateTime.now();
+        for (Event e : cancelled) {
+            e.setStatus(EventStatus.cancelled);
+            e.setCancelledAt(cancelledAt);
+            e.setCancelReason(why);
+        }
+        eventRepository.saveAll(cancelled);
+        auditLogService.logEventUpdate(cancelledBy, oldSnapshot, event, ipAddress, userAgent);
+        log.info("Event cancelled. id={}, occurrences={}, notify={}", eventId, cancelled.size(), notify);
+
+        // Members only heard of published events, so only those get a push.
+        if (notify && wasPublished && event.getChannels().isApp()) {
+            sendCancellation(event, why, cancelled.size() > 1);
+        }
+        return EventResponse.fromEntity(event);
+    }
+
+    private void sendCancellation(Event event, String reason, boolean andFollowing) {
+        java.time.format.DateTimeFormatter day = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.UK);
+        java.time.format.DateTimeFormatter time = java.time.format.DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.UK);
+        String when = andFollowing
+                ? "From " + day.format(event.getDate()) + ", every session is cancelled."
+                : day.format(event.getDate()) + " at " + time.format(event.getDate()).toLowerCase(java.util.Locale.UK)
+                        + " is cancelled.";
+        String body = reason == null ? when : when + " " + reason;
+        Map<String, String> data = new HashMap<>();
+        data.put("type", "event_cancelled");
+        data.put("id", event.getId().toString());
+        try {
+            fcmService.sendToTopic(PushTopic.EVENTS.forCurrentMasjid(), "Cancelled: " + event.getTitle(), body, data);
+            event.setNotificationSent(true);
+            event.setNotificationSentAt(LocalDateTime.now());
+            eventRepository.save(event);
+        } catch (Exception e) {
+            // The cancellation stands even if the push fails.
+            log.error("Cancellation push failed. eventId={}, error={}", event.getId(), e.getMessage(), e);
+        }
+    }
+
     /** Title, speaker, link, description, venue and channels: the parts every occurrence shares. */
     private void applyDetails(Event event, UpdateEventRequest request) {
         if (StringUtils.hasText(request.getTitle())) {

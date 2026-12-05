@@ -101,6 +101,13 @@ public class Event {
     @Column(name = "published_at")
     private LocalDateTime publishedAt;
 
+    @Column(name = "cancelled_at")
+    private LocalDateTime cancelledAt;
+
+    /** Shown to members with a cancelled event. */
+    @Column(name = "cancel_reason", length = 500)
+    private String cancelReason;
+
     /** The repeat rule this event is an occurrence of; null for a one-off event. */
     @ManyToOne
     @JoinColumn(name = "series_id")
