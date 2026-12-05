@@ -175,3 +175,23 @@ as a webhook endpoint in that Stripe dashboard,
 `{APP_PUBLIC_API_URL}/webhooks/stripe/{masjidId}`, and the three
 `payment_intent.*` events to select. Every intent names its masjid in its
 metadata (`masjidId`), and a webhook ignores intents of another masjid.
+
+## Prayer timetable import (MG-186)
+
+An admin fills in one row per day and uploads the CSV:
+
+- `GET /admin/prayer-times/import/template` downloads the columns and one
+  example day: `date`, `fajr_start`, `fajr_jamaah`, `sunrise`, then start and
+  Jama'ah for zuhr, asr, maghrib and isha, `hijri_date`, and up to three
+  Jumu'ah slots (`jumuah_N_khutbah`, `jumuah_N_jamaah`). Sunrise, the Hijri
+  date and Jumu'ah are optional.
+- Dates may be `2026-12-05` or `05/12/2026`; times `13:15` or `1:15 pm`.
+  Headers are matched loosely (Dhuhr, Jamat, Athan and so on), a semicolon file
+  from Excel works, and a file holds at most 1,100 days.
+- `POST /admin/prayer-times/import/preview` (multipart `file`) checks every row
+  and answers with the problems by row number, the first and last date, and how
+  many days are new or would be overwritten. It saves nothing.
+- `POST /admin/prayer-times/import` saves every day, overwriting days already
+  saved (past and future), in one transaction, and sends one push on the
+  masjid's prayer-updates topic. If any row has a problem nothing is saved and
+  the answer is 400 `TIMETABLE_INVALID` with `error.details.problems`.
