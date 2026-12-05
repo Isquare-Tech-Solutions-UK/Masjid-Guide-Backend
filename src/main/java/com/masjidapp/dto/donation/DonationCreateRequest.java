@@ -23,4 +23,8 @@ public class DonationCreateRequest {
 
     @Schema(description = "Whether to donate anonymously", example = "false", defaultValue = "false")
     private Boolean isAnonymous = Boolean.FALSE;
+
+    @Schema(description = "Whether the donor covers the processing fee. Ignored (false) when the masjid has turned that option off.",
+            example = "true", defaultValue = "true")
+    private Boolean coverFee = Boolean.TRUE;
 }

@@ -361,8 +361,9 @@ public class GlobalExceptionHandler {
 
                 ErrorResponse response = ErrorResponse.builder()
                                 .error(ErrorDetails.builder()
-                                                .code("BAD_REQUEST")
+                                                .code(ex.getField() == null ? "BAD_REQUEST" : "VALIDATION_ERROR")
                                                 .message(ex.getMessage())
+                                                .details(ex.getField() == null ? null : Map.of(ex.getField(), ex.getMessage()))
                                                 .build())
                                 .meta(Meta.now())
                                 .build();

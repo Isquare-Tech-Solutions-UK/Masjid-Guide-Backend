@@ -54,21 +54,23 @@ public class DonationServiceImpl implements DonationService {
             if (campaign.getStatus() != CampaignStatus.active) {
                 throw new MARequestException("This campaign isn't taking donations any more.");
             }
+            boolean anonymous = settings.isDonationsAnonymous() && Boolean.TRUE.equals(donationCreateRequest.getIsAnonymous());
+            boolean coverFee = settings.isDonationsCoverFee() && !Boolean.FALSE.equals(donationCreateRequest.getCoverFee());
             Donation donation = Donation.builder()
                     .donorName(donationCreateRequest.getDonorName())
                     .campaign(campaign)
                     .amount(donationCreateRequest.getAmount())
                     .processingFee(BigDecimal.ZERO)
                     .totalCharged(donationCreateRequest.getAmount())
-                    .anonymous(donationCreateRequest.getIsAnonymous())
-                    // Donor always covers the Stripe fee so the charity receives the full amount.
-                    .coverFee(true)
+                    .anonymous(anonymous)
+                    // When the donor covers the fee the charge is grossed up so the charity receives the full amount.
+                    .coverFee(coverFee)
                     .createdAt(Instant.now())
                     .build();
 
             Donation saved = donationRepository.save(donation);
             Map<String, String> paymentInfo = stripeService.createPaymentIntent(
-                    saved.getId(), campaignId, campaign.getTitle(), secretKey, saved.getAmount());
+                    saved.getId(), campaignId, campaign.getTitle(), secretKey, saved.getAmount(), coverFee);
 
             saved.setStripePaymentIntentId(paymentInfo.get("paymentIntentId"));
             saved.setCurrency(paymentInfo.get("currency"));

@@ -18,4 +18,9 @@ public interface SettingsService {
 
     /** Replace the masjid's logo with a square PNG or JPEG of at least {@code 1024 × 1024}. */
     MasjidSettingsResponse updateLogo(MultipartFile file);
+
+    com.masjidapp.dto.settings.DonationOptions getDonationOptions();
+
+    /** Changes the options given; the others keep their value. */
+    com.masjidapp.dto.settings.DonationOptions updateDonationOptions(com.masjidapp.dto.settings.DonationOptions options);
 }

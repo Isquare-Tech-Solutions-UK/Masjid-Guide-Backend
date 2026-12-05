@@ -23,6 +23,7 @@ import java.util.Map;
 public class MemberStripeController {
 
     private final StripeKeyService stripeKeyService;
+    private final com.masjidapp.service.SettingsService settingsService;
 
     @GetMapping("/publishable-key")
     @Operation(
@@ -33,5 +34,12 @@ public class MemberStripeController {
     public ResponseEntity<ApiResponse<Map<String, String>>> getPublishableKey() {
         return ResponseEntity.ok(ApiResponse.success(
                 Map.of("publishableKey", stripeKeyService.getPublishableKey())));
+    }
+
+    @GetMapping("/donation-options")
+    @Operation(summary = "Get donation options",
+            description = "Whether donors may cover the fee or give anonymously, and whether campaigns show recent donors.")
+    public ResponseEntity<ApiResponse<com.masjidapp.dto.settings.DonationOptions>> getDonationOptions() {
+        return ResponseEntity.ok(ApiResponse.success(settingsService.getDonationOptions()));
     }
 }

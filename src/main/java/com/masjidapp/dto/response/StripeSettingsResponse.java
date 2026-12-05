@@ -31,6 +31,15 @@ public class StripeSettingsResponse {
     @Schema(description = "When the keys were last updated")
     private Instant keysUpdatedAt;
 
+    @Schema(description = "Name of the admin who last saved or removed the keys")
+    private String keysUpdatedBy;
+
+    @Schema(description = "Last four characters of the saved secret key, to show it masked")
+    private String secretKeyLast4;
+
+    @Schema(description = "Last four characters of the saved webhook signing secret")
+    private String webhookSecretLast4;
+
     @Schema(description = "The URL to add as a webhook endpoint in the masjid's Stripe dashboard")
     private String webhookUrl;
 

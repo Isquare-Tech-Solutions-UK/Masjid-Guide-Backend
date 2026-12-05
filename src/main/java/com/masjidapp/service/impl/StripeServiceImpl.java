@@ -33,14 +33,15 @@ public class StripeServiceImpl {
      * donation amount. Returns the data the mobile app needs to present the Stripe Payment Sheet.
      */
     public Map<String, String> createPaymentIntent(UUID donationId, String campaignId, String campaignTitle,
-                                                    String secretKey, BigDecimal donationAmount) throws StripeException {
+                                                    String secretKey, BigDecimal donationAmount, boolean coverFee) throws StripeException {
 
         // Gross-up so the charity nets exactly the donation amount:
         //   total = (donationAmount + fixedFee) / (1 - percentFee)
         //   fee   = total - donationAmount
         // Example: £100 → total = (100 + 0.20) / 0.985 = £101.73, fee = £1.73.
         BigDecimal one = BigDecimal.ONE;
-        BigDecimal processingFee = donationAmount
+        // Without cover-the-fee the donor pays the donation only and Stripe's fee comes out of it.
+        BigDecimal processingFee = !coverFee ? BigDecimal.ZERO.setScale(2) : donationAmount
                 .add(stripeConfig.getFeeFixed())
                 .divide(one.subtract(stripeConfig.getFeePercent()), 2, RoundingMode.HALF_UP)
                 .subtract(donationAmount)
