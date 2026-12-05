@@ -22,6 +22,9 @@ public class MasjidSettingsResponse {
     @JsonProperty("name")
     private String name;
 
+    @JsonProperty("organisation")
+    private String organisation;
+
     @JsonProperty("about")
     private String about;
 
@@ -83,6 +86,7 @@ public class MasjidSettingsResponse {
         return MasjidSettingsResponse.builder()
                 .id(settings.getId())
                 .name(settings.getName())
+                .organisation(settings.getOrganisation())
                 .about(settings.getAbout())
                 .logoUrl(settings.getLogoUrl())
                 .address(settings.getAddress())

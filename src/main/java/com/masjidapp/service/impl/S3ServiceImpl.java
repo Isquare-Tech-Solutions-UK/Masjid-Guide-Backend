@@ -180,6 +180,19 @@ public class S3ServiceImpl implements S3Service {
         log.info("MinIO Delete Completed: totalDeleted={}", imageUrls.size());
     }
 
+    @Override
+    public String uploadMasjidLogo(MultipartFile file) {
+        String key = String.format("%slogo/%s%s", masjidPrefix(), UUID.randomUUID(), extractExtension(file.getOriginalFilename()));
+        try {
+            uploadToMinio(key, file);
+        } catch (Exception ex) {
+            log.error("MinIO Logo Upload Failed: key={}, error={}", key, ex.getMessage(), ex);
+            throw new RuntimeException("Failed to upload logo to MinIO", ex);
+        }
+        log.info("MinIO Logo Upload Success: key={}, size={} bytes", key, file.getSize());
+        return generatePublicUrl(key);
+    }
+
     /**
      * Best-effort removal of files uploaded earlier in a failed batch.
      */
