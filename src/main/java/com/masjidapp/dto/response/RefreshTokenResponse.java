@@ -22,4 +22,8 @@ public class RefreshTokenResponse {
     @JsonProperty("expiresIn")
     private long expiresIn;
 
+
+    /** The masjid this session is for. */
+    private MasjidRef masjid;
+
 }

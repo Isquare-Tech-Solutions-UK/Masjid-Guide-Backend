@@ -210,6 +210,20 @@ public class GlobalExceptionHandler {
                 return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
         }
 
+        @ExceptionHandler(MasjidChoiceRequiredException.class)
+        public ResponseEntity<ErrorResponse> handleMasjidChoice(MasjidChoiceRequiredException ex) {
+                ErrorResponse response = ErrorResponse.builder()
+                                .error(ErrorDetails.builder()
+                                                .code("MASJID_CHOICE_REQUIRED")
+                                                .message(ex.getMessage())
+                                                .details(Map.of("masjids", ex.getMasjids()))
+                                                .build())
+                                .meta(Meta.now())
+                                .build();
+
+                return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
+        }
+
         @ExceptionHandler(ConflictException.class)
         public ResponseEntity<ErrorResponse> handleConflict(ConflictException ex) {
                 log.warn("Conflict: {}", ex.getMessage());
@@ -301,7 +315,7 @@ public class GlobalExceptionHandler {
         public static class ErrorDetails {
                 private String code;
                 private String message;
-                private Map<String, String> details;
+                private Map<String, ?> details;
         }
 
         @Data

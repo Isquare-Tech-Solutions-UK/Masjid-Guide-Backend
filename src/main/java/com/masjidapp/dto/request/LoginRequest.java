@@ -22,4 +22,11 @@ public class LoginRequest {
     @Size(min = 8, message = "Password must be at least 8 characters")
     private String password;
 
+
+    /**
+     * Which masjid to sign in to. Only needed on the shared console when the
+     * admin belongs to more than one (the first attempt answers 409
+     * MASJID_CHOICE_REQUIRED with the list).
+     */
+    private java.util.UUID masjidId;
 }
