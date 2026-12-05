@@ -73,6 +73,9 @@ public class SecurityConfig {
                         // Webhook endpoints - authenticated by Stripe signature (see StripeWebhookController), not JWT
                         .requestMatchers("/webhooks/**").permitAll()
 
+                        // Public links opened from a QR code (see AppLinkController)
+                        .requestMatchers("/links/**").permitAll()
+
                         // Staff console: iSquare staff with a staff token (see JwtAuthenticationFilter)
                         .requestMatchers("/staff/**").hasRole("PLATFORM_STAFF")
 
