@@ -124,6 +124,10 @@ app:
     public-api-url: ${APP_PUBLIC_API_URL:https://api.masjidguide.com/api/v1}
   email:
     from: ${APP_EMAIL_FROM:Masjid Guide <no-reply@masjidguide.com>}
+  # Book a demo on masjidguide.com: see com.masjidapp.demo.DemoProperties.
+  demo:
+    notify-email: ${APP_DEMO_NOTIFY_EMAIL:}
+    zone: Europe/London
   s3:
     # Retained only so pre-migration image URLs stored in the DB can still be
     # recognized and deleted; these are not used for new uploads.
