@@ -58,6 +58,11 @@ public class Masjid {
     @Builder.Default
     private String plan = "free";
 
+    /** Standing Jumu'ah times, for Fridays whose timetable row has none. */
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "jumuah_times", columnDefinition = "jsonb")
+    private com.fasterxml.jackson.databind.JsonNode jumuahTimes;
+
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 

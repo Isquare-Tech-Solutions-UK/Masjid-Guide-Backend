@@ -175,7 +175,9 @@ public final class TimetableCsv {
         if (problems.size() > before) {
             return null;
         }
-        return new Day(date, hijri.isEmpty() ? null : hijri, ordered, jumuah.isEmpty() ? null : jumuah);
+        // Many timetables repeat the Jumu'ah columns on every row; only Fridays keep them.
+        boolean friday = date.getDayOfWeek() == java.time.DayOfWeek.FRIDAY;
+        return new Day(date, hijri.isEmpty() ? null : hijri, ordered, jumuah.isEmpty() || !friday ? null : jumuah);
     }
 
     private static LocalTime time(List<String> row, Map<String, Integer> index, String column, String label,
