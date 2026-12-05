@@ -64,6 +64,10 @@ public class CreateEventRequest {
     @io.swagger.v3.oas.annotations.media.Schema(description = "Show on the masjid TV (default true)")
     private Boolean showOnTv;
 
+    @io.swagger.v3.oas.annotations.media.Schema(description = "One of the masjid's event types, at most 20 characters")
+    @jakarta.validation.constraints.Size(max = 20, message = "Type must be at most 20 characters")
+    private String type;
+
     @io.swagger.v3.oas.annotations.media.Schema(description = "none (default), daily, weekly or monthly")
     private String repeat;
 

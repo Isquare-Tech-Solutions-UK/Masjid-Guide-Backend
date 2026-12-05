@@ -36,6 +36,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -108,6 +109,7 @@ class CancelEventIntegrationTest {
     @Test
     void noPushWhenAskedNotToOrWhenMembersNeverSawIt() throws Exception {
         String quiet = create("Quiet one", soon, "published", null).at("/id").asText();
+        clearInvocations(fcmService); // publishing it sent a "New event" push
         mvc.perform(admin(post("/admin/events/" + quiet + "/cancel")).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"notifyMembers\":false}"))
                 .andExpect(status().isOk());

@@ -94,6 +94,7 @@ public class AdminEventController {
                         @Parameter(description = "Show in the app (default true)") @RequestParam(value = "showOnApp", required = false) Boolean showOnApp,
                         @Parameter(description = "Show on the masjid website (default true)") @RequestParam(value = "showOnWebsite", required = false) Boolean showOnWebsite,
                         @Parameter(description = "Show on the masjid TV (default true)") @RequestParam(value = "showOnTv", required = false) Boolean showOnTv,
+                        @Parameter(description = "Event type, e.g. Talk; a new one is added to the masjid's event types") @RequestParam(value = "type", required = false) String type,
                         @Parameter(description = "Repeat: none (default), daily, weekly or monthly") @RequestParam(value = "repeat", required = false) String repeat,
                         @Parameter(description = "Every N days, weeks or months (default 1, at most 12)") @RequestParam(value = "repeatInterval", required = false) Integer repeatInterval,
                         @Parameter(description = "Weekly: days, e.g. MON,FRI (default the event's weekday, which must be included)") @RequestParam(value = "repeatDays", required = false) String repeatDays,
@@ -117,6 +118,7 @@ public class AdminEventController {
                                 .showOnApp(showOnApp)
                                 .showOnWebsite(showOnWebsite)
                                 .showOnTv(showOnTv)
+                                .type(type)
                                 .repeat(repeat)
                                 .repeatInterval(repeatInterval)
                                 .repeatDays(repeatDays)
@@ -131,6 +133,13 @@ public class AdminEventController {
 
                 return ResponseEntity.status(HttpStatus.CREATED)
                                 .body(ApiResponse.success(eventResponse));
+        }
+
+        @Operation(summary = "Count Events (Admin)", description = "How many events each status filter holds, for the list's filter tabs. A published event that has ended counts as completed.")
+        @GetMapping("/counts")
+        public ResponseEntity<ApiResponse<Map<String, Long>>> countEvents(
+                        @Parameter(description = "Same search as the list") @RequestParam(required = false) String search) {
+                return ResponseEntity.ok(ApiResponse.success(eventService.countAdminEvents(search)));
         }
 
         /**
@@ -183,7 +192,7 @@ public class AdminEventController {
                         @Parameter(description = "UUID of the event", required = true) @PathVariable UUID id) {
                 log.info("Fetching event by ID: {}", id);
 
-                EventResponse eventResponse = eventService.getEventById(id);
+                EventResponse eventResponse = eventService.getAdminEventById(id);
 
                 return ResponseEntity.ok(ApiResponse.success(eventResponse));
         }
@@ -217,6 +226,8 @@ public class AdminEventController {
                         @Parameter(description = "Show on the masjid TV (default true)") @RequestParam(value = "showOnTv", required = false) Boolean showOnTv,
                         @Parameter(description = "New Images to replace old ones") @RequestPart(value = "images", required = false) List<MultipartFile> images,
                         @Parameter(description = "Repeating event: also change every later occurrence. A new time moves each to that time on its own day") @RequestParam(value = "applyToFollowing", required = false, defaultValue = "false") boolean applyToFollowing,
+                        @Parameter(description = "Event type; omit to keep, send empty to clear") @RequestParam(value = "type", required = false) String type,
+                        @Parameter(description = "Live event shown in the app: send everyone an \"Event updated\" push") @RequestParam(value = "notifyMembers", required = false, defaultValue = "false") boolean notifyMembers,
                         HttpServletRequest httpRequest) {
 
                 log.info("Received request to update event. id={}, title={}", id, title);
@@ -234,6 +245,8 @@ public class AdminEventController {
                 request.setShowOnWebsite(showOnWebsite);
                 request.setShowOnTv(showOnTv);
                 request.setApplyToFollowing(applyToFollowing);
+                request.setType(type);
+                request.setNotifyMembers(notifyMembers);
                 validate(request);
 
                 String ipAddress = httpRequest.getRemoteAddr();

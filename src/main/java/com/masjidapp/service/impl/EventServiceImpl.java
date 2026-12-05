@@ -50,6 +50,7 @@ public class EventServiceImpl implements EventService {
     private final FcmService fcmService;
     private final com.masjidapp.events.EventSeriesService eventSeriesService;
     private final com.masjidapp.tenant.CurrentMasjid currentMasjid;
+    private final com.masjidapp.events.EventTypeService eventTypeService;
 
     @Override
     @Transactional
@@ -82,6 +83,7 @@ public class EventServiceImpl implements EventService {
                 .images(imageUrls)
                 .description(request.getDescription())
                 .venue(request.getVenue())
+                .eventType(eventTypeService.resolve(request.getType()))
                 .status(status)
                 .createdBy(createdBy)
                 .channels(ChannelFlags.everywhere().with(
@@ -95,6 +97,9 @@ public class EventServiceImpl implements EventService {
         Event saved = eventRepository.save(event);
         if (repeat.repeats()) {
             eventSeriesService.start(saved, repeat, LocalDate.now(currentMasjid.zone()));
+        }
+        if (saved.getStatus() == EventStatus.published) {
+            sendPublished(saved, false);
         }
 
         log.info("Event created successfully. id={}, title={}, status={}",
@@ -134,6 +139,7 @@ public class EventServiceImpl implements EventService {
         // 2. Snapshot old state for audit log
         Event oldSnapshot = snapshotEvent(event);
         LocalDateTime originalDate = event.getDate();
+        boolean wasPublished = event.getStatus() == EventStatus.published;
 
         // 3. Apply partial field updates (only non-null / non-blank values)
         applyDetails(event, request);
@@ -210,7 +216,12 @@ public class EventServiceImpl implements EventService {
         // 7. Record audit trail
         auditLogService.logEventUpdate(updatedBy, oldSnapshot, saved, ipAddress, userAgent);
 
-        return EventResponse.fromEntity(saved);
+        // 8. Tell people: always when it is first published, on request when a live event changes
+        if (saved.getStatus() == EventStatus.published && (!wasPublished || request.isNotifyMembers())) {
+            sendPublished(saved, wasPublished);
+        }
+
+        return EventResponse.forAdmin(saved);
     }
 
     /**
@@ -251,7 +262,7 @@ public class EventServiceImpl implements EventService {
         List<Event> filtered = allEvents.stream()
                 // status / upcoming / past
                 .filter(event -> {
-                    if (statusFilter != null && event.getStatus() != statusFilter) {
+                    if (statusFilter != null && effectiveStatus(event, now) != statusFilter) {
                         return false;
                     }
                     if (Boolean.TRUE.equals(upcoming)) {
@@ -270,15 +281,7 @@ public class EventServiceImpl implements EventService {
                     return true;
                 })
                 // search title or description
-                .filter(event -> {
-                    if (StringUtils.hasText(search)) {
-                        String term = search.toLowerCase();
-                        boolean matchesTitle = event.getTitle() != null && event.getTitle().toLowerCase().contains(term);
-                        boolean matchesDesc = event.getDescription() != null && event.getDescription().toLowerCase().contains(term);
-                        return matchesTitle || matchesDesc;
-                    }
-                    return true;
-                })
+                .filter(event -> matchesSearch(event, search))
                 // sort by event date DESC
                 .sorted(Comparator.comparing(Event::getDate, Comparator.nullsLast(Comparator.reverseOrder())))
                 .collect(Collectors.toList());
@@ -295,7 +298,7 @@ public class EventServiceImpl implements EventService {
             content = List.of();
         } else {
             content = filtered.subList(fromIndex, toIndex).stream()
-                    .map(EventResponse::fromEntity)
+                    .map(EventResponse::forAdmin)
                     .collect(Collectors.toList());
         }
 
@@ -389,6 +392,14 @@ public class EventServiceImpl implements EventService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public EventResponse getAdminEventById(UUID eventId) {
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new ResourceNotFoundException("Event not found with id: " + eventId));
+        return EventResponse.forAdmin(event);
+    }
+
+    @Override
     @Transactional
     public int notifyEvent(UUID eventId) {
         log.debug("Sending push notification for event. id={}", eventId);
@@ -460,10 +471,12 @@ public class EventServiceImpl implements EventService {
         boolean wasPublished = event.getStatus() == EventStatus.published;
         Event oldSnapshot = snapshotEvent(event);
         LocalDateTime cancelledAt = LocalDateTime.now();
+        String cancelledByName = cancelledBy != null ? cancelledBy.getFullName() : null;
         for (Event e : cancelled) {
             e.setStatus(EventStatus.cancelled);
             e.setCancelledAt(cancelledAt);
             e.setCancelReason(why);
+            e.setCancelledByName(cancelledByName);
         }
         eventRepository.saveAll(cancelled);
         auditLogService.logEventUpdate(cancelledBy, oldSnapshot, event, ipAddress, userAgent);
@@ -473,7 +486,7 @@ public class EventServiceImpl implements EventService {
         if (notify && wasPublished && event.getChannels().isApp()) {
             sendCancellation(event, why, cancelled.size() > 1);
         }
-        return EventResponse.fromEntity(event);
+        return EventResponse.forAdmin(event);
     }
 
     private void sendCancellation(Event event, String reason, boolean andFollowing) {
@@ -514,6 +527,9 @@ public class EventServiceImpl implements EventService {
         }
         if (StringUtils.hasText(request.getVenue())) {
             event.setVenue(request.getVenue());
+        }
+        if (request.getType() != null) {
+            event.setEventType(eventTypeService.resolve(request.getType()));
         }
         event.setChannels(event.getChannels().with(
                 request.getShowOnApp(), request.getShowOnWebsite(), request.getShowOnTv()));
@@ -709,7 +725,77 @@ public class EventServiceImpl implements EventService {
         auditLogService.logEventUpdate(updatedBy, oldSnapshot, saved, ipAddress, userAgent);
         log.info("Event status changed successfully. id={}, status={}", eventId, saved.getStatus());
 
-        return EventResponse.fromEntity(saved);
+        if (requestedStatus == EventStatus.published && currentStatus != EventStatus.published) {
+            sendPublished(saved, false);
+        }
+        return EventResponse.forAdmin(saved);
+    }
+
+    /**
+     * One push to everyone with the app: "New event: …" when an event is first
+     * published, "Event updated: …" when a live one changes and the admin asked
+     * to tell people. Only for events shown in the app; a failed push never
+     * undoes the save.
+     */
+    private void sendPublished(Event event, boolean updated) {
+        if (event.getChannels() != null && !event.getChannels().isApp()) {
+            return;
+        }
+        String when = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", java.util.Locale.UK).format(event.getDate());
+        String body = StringUtils.hasText(event.getVenue()) ? when + " · " + event.getVenue() : when;
+        Map<String, String> data = new HashMap<>();
+        data.put("type", "event");
+        data.put("id", event.getId().toString());
+        try {
+            fcmService.sendToTopic(PushTopic.EVENTS.forCurrentMasjid(),
+                    (updated ? "Event updated: " : "New event: ") + event.getTitle(), body, data);
+            event.setNotificationSent(true);
+            event.setNotificationSentAt(LocalDateTime.now());
+            eventRepository.save(event);
+        } catch (Exception e) {
+            log.error("Event push failed. eventId={}, error={}", event.getId(), e.getMessage(), e);
+        }
+    }
+
+    /** What the admin list shows: a published event that has ended reads as completed. */
+    static EventStatus effectiveStatus(Event event, LocalDateTime now) {
+        if (event.getStatus() == EventStatus.published) {
+            LocalDateTime end = event.getEndDate() != null ? event.getEndDate() : event.getDate();
+            if (end != null && end.isBefore(now)) {
+                return EventStatus.completed;
+            }
+        }
+        return event.getStatus();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, Long> countAdminEvents(String search) {
+        LocalDateTime now = LocalDateTime.now();
+        Map<String, Long> counts = new java.util.LinkedHashMap<>();
+        counts.put("all", 0L);
+        for (EventStatus s : EventStatus.values()) {
+            counts.put(s.name(), 0L);
+        }
+        for (Event event : eventRepository.findAll()) {
+            if (!matchesSearch(event, search)) {
+                continue;
+            }
+            counts.merge("all", 1L, Long::sum);
+            counts.merge(effectiveStatus(event, now).name(), 1L, Long::sum);
+        }
+        return counts;
+    }
+
+    private static boolean matchesSearch(Event event, String search) {
+        if (!StringUtils.hasText(search)) {
+            return true;
+        }
+        String term = search.toLowerCase();
+        return (event.getTitle() != null && event.getTitle().toLowerCase().contains(term))
+                || (event.getDescription() != null && event.getDescription().toLowerCase().contains(term))
+                || (event.getSpeaker() != null && event.getSpeaker().toLowerCase().contains(term))
+                || (event.getVenue() != null && event.getVenue().toLowerCase().contains(term));
     }
 }
 
