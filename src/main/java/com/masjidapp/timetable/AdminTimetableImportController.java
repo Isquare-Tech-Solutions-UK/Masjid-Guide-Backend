@@ -52,10 +52,13 @@ public class AdminTimetableImportController {
 
     @Operation(summary = "Import a timetable CSV",
             description = "Saves every day in the file, overwriting days already saved (past or future), and sends one prayer-updates push. "
-                    + "If any row has a problem nothing is saved and the answer is 400 with the problems in error.details.problems.")
+                    + "If any row has a problem nothing is saved and the answer is 400 with the problems in error.details.problems, "
+                    + "unless skipInvalid=true: then the rows with problems are left out, the rest are saved and the problems are listed in the answer.")
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<?> importFile(@RequestParam("file") MultipartFile file) throws IOException {
-        TimetableImportResult result = importService.importFile(file.getBytes());
+    public ResponseEntity<?> importFile(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "skipInvalid", defaultValue = "false") boolean skipInvalid) throws IOException {
+        TimetableImportResult result = importService.importFile(file.getBytes(), skipInvalid);
         if (result.saved()) {
             return ResponseEntity.ok(ApiResponse.success(result));
         }

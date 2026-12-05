@@ -18,4 +18,10 @@ public class UpdatePrayerTimeRequest {
 
     private JsonNode jumuahTimes;
 
+    /**
+     * True: tell everyone with the app what changed ("Asr Jama'ah today is now 16:45").
+     * False or missing: the app is only asked to refresh, without a visible notification.
+     */
+    private Boolean notifyMembers;
+
 }

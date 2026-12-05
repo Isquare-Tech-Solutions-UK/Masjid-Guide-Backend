@@ -73,6 +73,10 @@ public class PrayerTime {
     @Column(name = "jumuah_times", columnDefinition = "jsonb")
     private JsonNode jumuahTimes;
 
+    /** Full name of the admin who last saved this day; null for days saved before it was recorded. */
+    @Column(name = "updated_by_name", length = 100)
+    private String updatedByName;
+
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 

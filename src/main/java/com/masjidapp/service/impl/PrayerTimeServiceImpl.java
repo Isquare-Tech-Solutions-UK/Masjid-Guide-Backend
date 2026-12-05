@@ -43,6 +43,7 @@ public class PrayerTimeServiceImpl implements PrayerTimeService {
     private final PrayerTimeRepository prayerTimeRepository;
     private final FcmService fcmService;
     private final com.masjidapp.jumuah.JumuahService jumuahService;
+    private final com.masjidapp.security.CurrentAdmin currentAdmin;
 
     /**
      * Ordered list of prayer names to iterate when computing nextPrayer.
@@ -99,6 +100,7 @@ public class PrayerTimeServiceImpl implements PrayerTimeService {
                 .hijriDate(request.getHijriDate())
                 .prayers(request.getPrayers())
                 .jumuahTimes(checkJumuah(date, request.getJumuahTimes()))
+                .updatedByName(currentAdmin.name())
                 .build();
 
         PrayerTime saved = prayerTimeRepository.save(prayerTime);
@@ -118,6 +120,7 @@ public class PrayerTimeServiceImpl implements PrayerTimeService {
         int updated = 0;
         int failed = 0;
         LocalDate firstSavedDate = null;
+        String adminName = currentAdmin.name();
 
         for (CreatePrayerTimeRequest entry : request.getPrayerTimes()) {
             try {
@@ -130,6 +133,7 @@ public class PrayerTimeServiceImpl implements PrayerTimeService {
                     prayerTime.setHijriDate(entry.getHijriDate());
                     prayerTime.setPrayers(entry.getPrayers());
                     prayerTime.setJumuahTimes(checkJumuah(date, entry.getJumuahTimes()));
+                    prayerTime.setUpdatedByName(adminName);
                     prayerTimeRepository.save(prayerTime);
                     updated++;
                 } else {
@@ -139,6 +143,7 @@ public class PrayerTimeServiceImpl implements PrayerTimeService {
                             .hijriDate(entry.getHijriDate())
                             .prayers(entry.getPrayers())
                             .jumuahTimes(checkJumuah(date, entry.getJumuahTimes()))
+                            .updatedByName(adminName)
                             .build();
                     prayerTimeRepository.save(prayerTime);
                     created++;
@@ -175,6 +180,8 @@ public class PrayerTimeServiceImpl implements PrayerTimeService {
         PrayerTime prayerTime = prayerTimeRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Prayer time not found with id: " + id));
 
+        JsonNode before = prayerTime.getPrayers() == null ? null : prayerTime.getPrayers().deepCopy();
+
         // Update only provided fields
         if (request.getHijriDate() != null) {
             prayerTime.setHijriDate(request.getHijriDate());
@@ -186,10 +193,15 @@ public class PrayerTimeServiceImpl implements PrayerTimeService {
             prayerTime.setJumuahTimes(checkJumuah(prayerTime.getDate(), request.getJumuahTimes()));
         }
 
+        prayerTime.setUpdatedByName(currentAdmin.name());
         PrayerTime saved = prayerTimeRepository.save(prayerTime);
         log.info("Updated prayer time for date: {}", saved.getDate());
 
-        notifyPrayerUpdate(YearMonth.from(saved.getDate()));
+        if (Boolean.TRUE.equals(request.getNotifyMembers())) {
+            notifyDayChange(saved.getDate(), before, saved.getPrayers());
+        } else {
+            refreshApps(saved.getDate());
+        }
 
         return PrayerTimeResponse.fromEntity(saved);
     }
@@ -310,6 +322,45 @@ public class PrayerTimeServiceImpl implements PrayerTimeService {
             log.info("Prayer time notification sent via topic. updatedMonth={}", updatedMonth);
         } catch (Exception e) {
             log.error("Failed to send prayer time notification. updatedMonth={}, error={}", yearMonth, e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Tell everyone what changed on one day, e.g. "Asr Jama'ah today is now 16:45".
+     * Falls back to the general message when no Begins or Jama'ah time changed.
+     */
+    private void notifyDayChange(LocalDate date, JsonNode before, JsonNode after) {
+        List<String> changes = PrayerChanges.describe(before, after);
+        if (changes.isEmpty()) {
+            notifyPrayerUpdate(YearMonth.from(date));
+            return;
+        }
+        try {
+            String when = date.equals(LocalDate.now()) ? "today"
+                    : "on " + date.format(DateTimeFormatter.ofPattern("EEEE d MMMM", java.util.Locale.ENGLISH));
+            String body = PrayerChanges.sentence(changes, when);
+            Map<String, String> data = new HashMap<>();
+            data.put("isUpdate", "true");
+            data.put("updatedMonth", YearMonth.from(date).toString());
+            data.put("fromDate", date.toString());
+            data.put("toDate", date.toString());
+            fcmService.sendToTopic(PushTopic.PRAYER_UPDATES.forCurrentMasjid(), "Prayer time change", body, data);
+        } catch (Exception e) {
+            log.error("Failed to send prayer change notification for {}: {}", date, e.getMessage(), e);
+        }
+    }
+
+    /** Ask the apps to reload a day without showing a notification. */
+    private void refreshApps(LocalDate date) {
+        try {
+            fcmService.sendDataToTopic(PushTopic.PRAYER_UPDATES.forCurrentMasjid(), Map.of(
+                    "isUpdate", "true",
+                    "silent", "true",
+                    "updatedMonth", YearMonth.from(date).toString(),
+                    "fromDate", date.toString(),
+                    "toDate", date.toString()));
+        } catch (Exception e) {
+            log.error("Failed to send prayer refresh for {}: {}", date, e.getMessage(), e);
         }
     }
 

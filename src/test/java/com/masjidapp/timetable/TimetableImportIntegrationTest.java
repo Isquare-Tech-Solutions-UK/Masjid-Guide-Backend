@@ -132,6 +132,25 @@ class TimetableImportIntegrationTest {
         verify(fcmService, never()).sendToTopic(anyString(), anyString(), anyString(), anyMap());
     }
 
+    @Test
+    void skipInvalidSavesTheGoodRowsAndListsTheRest() throws Exception {
+        LocalDate day = LocalDate.now().plusDays(4);
+        String csv = String.join(",", TimetableCsv.COLUMNS) + "\n"
+                + row(day)
+                + "tomorrow,06:10,06:40,07:45,12:05,12:45,13:50,14:15,15:50,15:55,17:30,19:00,,,,,,,\n";
+
+        mvc.perform(admin(upload(BASE + "?skipInvalid=true", csv)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.saved").value(true))
+                .andExpect(jsonPath("$.data.ready").value(false))
+                .andExpect(jsonPath("$.data.newDays").value(1))
+                .andExpect(jsonPath("$.data.problems[0].row").value(3));
+
+        PrayerTime saved = TenantContext.runAs(masjid.getId(), () -> prayerTimeRepository.findByDate(day).orElseThrow());
+        assertThat(saved.getUpdatedByName()).isEqualTo(admin.getFullName());
+        verify(fcmService, times(1)).sendToTopic(anyString(), anyString(), anyString(), any());
+    }
+
     private static String row(LocalDate date) {
         return date + ",06:10,06:40,07:45,12:05,12:45,13:50,14:15,15:50,15:55,17:30,19:00,,,,,,,\n";
     }
