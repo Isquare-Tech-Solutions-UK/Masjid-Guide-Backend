@@ -29,4 +29,16 @@ public class CreateAnnouncementRequest {
 
     @Schema(description = "Status of the announcement (draft, scheduled, sent)", example = "draft")
     private String status;
+
+    @io.swagger.v3.oas.annotations.media.Schema(description = "Show in the app (default true)")
+    private Boolean showOnApp;
+
+    @io.swagger.v3.oas.annotations.media.Schema(description = "Show on the masjid website (default true)")
+    private Boolean showOnWebsite;
+
+    @io.swagger.v3.oas.annotations.media.Schema(description = "Show on the masjid TV (default true)")
+    private Boolean showOnTv;
+
+    @io.swagger.v3.oas.annotations.media.Schema(description = "Important: shown first and highlighted (default false)")
+    private Boolean important;
 }

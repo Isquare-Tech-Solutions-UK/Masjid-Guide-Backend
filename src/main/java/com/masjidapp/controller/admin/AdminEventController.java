@@ -91,6 +91,9 @@ public class AdminEventController {
                         @Parameter(description = "Event Description") @RequestParam("description") String description,
                         @Parameter(description = "Event Venue") @RequestParam("venue") String venue,
                         @Parameter(description = "Status (draft, published)", example = "draft") @RequestParam(value = "status", required = false, defaultValue = "draft") String status,
+                        @Parameter(description = "Show in the app (default true)") @RequestParam(value = "showOnApp", required = false) Boolean showOnApp,
+                        @Parameter(description = "Show on the masjid website (default true)") @RequestParam(value = "showOnWebsite", required = false) Boolean showOnWebsite,
+                        @Parameter(description = "Show on the masjid TV (default true)") @RequestParam(value = "showOnTv", required = false) Boolean showOnTv,
                         @Parameter(description = "Event Images") @RequestPart(value = "images", required = false) List<MultipartFile> images) {
 
                 log.info("Received request to create event. title={}, speaker={}, date={}",
@@ -105,6 +108,9 @@ public class AdminEventController {
                                 .description(description)
                                 .venue(venue)
                                 .status(status)
+                                .showOnApp(showOnApp)
+                                .showOnWebsite(showOnWebsite)
+                                .showOnTv(showOnTv)
                                 .build();
                 validate(request);
 
@@ -194,6 +200,9 @@ public class AdminEventController {
                         @Parameter(description = "Event Description") @RequestParam(value = "description", required = false) String description,
                         @Parameter(description = "Event Venue") @RequestParam(value = "venue", required = false) String venue,
                         @Parameter(description = "Status (draft, published)") @RequestParam(value = "status", required = false) String status,
+                        @Parameter(description = "Show in the app (default true)") @RequestParam(value = "showOnApp", required = false) Boolean showOnApp,
+                        @Parameter(description = "Show on the masjid website (default true)") @RequestParam(value = "showOnWebsite", required = false) Boolean showOnWebsite,
+                        @Parameter(description = "Show on the masjid TV (default true)") @RequestParam(value = "showOnTv", required = false) Boolean showOnTv,
                         @Parameter(description = "New Images to replace old ones") @RequestPart(value = "images", required = false) List<MultipartFile> images,
                         HttpServletRequest httpRequest) {
 
@@ -208,6 +217,9 @@ public class AdminEventController {
                 request.setDescription(description);
                 request.setVenue(venue);
                 request.setStatus(status);
+                request.setShowOnApp(showOnApp);
+                request.setShowOnWebsite(showOnWebsite);
+                request.setShowOnTv(showOnTv);
                 validate(request);
 
                 String ipAddress = httpRequest.getRemoteAddr();
