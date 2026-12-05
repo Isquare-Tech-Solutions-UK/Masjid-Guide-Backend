@@ -150,6 +150,22 @@ CREATE DATABASE masjid_app_test OWNER app;
 mvn verify
 ```
 
+## Push notifications and read counts (MG-180)
+
+Every push goes to a masjid's own topics, `m-{masjidId}-announcements`,
+`m-{masjidId}-events` and `m-{masjidId}-prayer-updates` (`PushTopic`), so a
+send never reaches another masjid's app.
+
+| Call | What it does |
+|---|---|
+| `PUT /member/devices/{installationId}` | Body `{fcmToken, platform: android\|ios, appVersion}`. Saves the install's token for the masjid (call again when the token changes) and answers with the topics to subscribe to. |
+| `DELETE /member/devices/{installationId}` | Forgets the install. |
+| `GET /member/devices/topics` | The masjid's topics. |
+| `POST /member/announcements/{id}/open` | Header `X-Installation-Id`. Records that the install opened a sent announcement; counted once per install. |
+
+`installationId` is a random id (8 to 64 letters, digits, `-`, `_`) that the
+app creates once and keeps. Admin announcement responses carry `readCount`,
+the number of installs that opened it; member responses never do.
 ## Donations per masjid (MG-181)
 
 Each masjid takes donations with its own Stripe account. An admin stores the
