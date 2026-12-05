@@ -50,7 +50,9 @@ public final class JumuahSlots {
                 throw new IllegalArgumentException(name + " must be {khutbah, jamah, label}");
             }
             LocalTime jamah = time(item.get("jamah"), name + " Jama'ah", true);
-            LocalTime khutbah = time(item.get("khutbah"), name + " khutbah", false);
+            // "begins" is what the console has sent so far; it means the khutbah time.
+            JsonNode rawKhutbah = item.hasNonNull("khutbah") ? item.get("khutbah") : item.get("begins");
+            LocalTime khutbah = time(rawKhutbah, name + " khutbah", false);
             if (khutbah != null && khutbah.isAfter(jamah)) {
                 throw new IllegalArgumentException(name + " khutbah " + khutbah + " is after its Jama'ah " + jamah);
             }

@@ -68,8 +68,8 @@ public class MemberEventController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endDate,
             @Parameter(description = "Where it is shown: app (default), website or tv")
             @RequestParam(required = false) String channel,
-            @Parameter(description = "Also list events cancelled after they were published (status cancelled, with cancelReason)")
-            @RequestParam(defaultValue = "false") boolean includeCancelled,
+            @Parameter(description = "List events cancelled after they were published (status cancelled, with cancelReason). Default true; false leaves them out")
+            @RequestParam(defaultValue = "true") boolean includeCancelled,
             @Parameter(description = "Page number (0-indexed)", example = "0")
             @RequestParam(defaultValue = "0") int page,
             @Parameter(description = "Page size", example = "20")

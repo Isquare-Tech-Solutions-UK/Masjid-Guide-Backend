@@ -94,9 +94,9 @@ class CancelEventIntegrationTest {
         assertThat(body.getValue()).endsWith("is cancelled. Heavy rain is forecast.");
         assertThat(data.getValue()).containsEntry("type", "event_cancelled").containsEntry("id", id);
 
-        // Hidden from lists unless asked for, so apps that cannot show it yet are unaffected.
+        // Listed by default with its status; false leaves it out.
+        assertThat(titles(memberList(null))).containsExactly("Family picnic");
         assertThat(titles(memberList(false))).isEmpty();
-        assertThat(titles(memberList(true))).containsExactly("Family picnic");
         mvc.perform(member(get("/member/events/" + id)))
                 .andExpect(jsonPath("$.data.status").value("cancelled"));
 
@@ -116,7 +116,7 @@ class CancelEventIntegrationTest {
 
         verify(fcmService, never()).sendToTopic(anyString(), anyString(), anyString(), anyMap());
         // A draft that was never published stays out of member lists.
-        assertThat(titles(memberList(true))).containsExactly("Quiet one");
+        assertThat(titles(memberList(null))).containsExactly("Quiet one");
     }
 
     @Test
@@ -176,9 +176,12 @@ class CancelEventIntegrationTest {
                 seriesId, LocalDateTime.of(2000, 1, 1, 0, 0)));
     }
 
-    private JsonNode memberList(boolean includeCancelled) throws Exception {
-        return objectMapper.readTree(mvc.perform(member(get("/member/events"))
-                        .param("includeCancelled", String.valueOf(includeCancelled)))
+    private JsonNode memberList(Boolean includeCancelled) throws Exception {
+        MockHttpServletRequestBuilder request = member(get("/member/events"));
+        if (includeCancelled != null) {
+            request.param("includeCancelled", String.valueOf(includeCancelled));
+        }
+        return objectMapper.readTree(mvc.perform(request)
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).at("/data/content");
     }
 
