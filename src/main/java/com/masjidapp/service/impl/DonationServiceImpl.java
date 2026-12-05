@@ -3,6 +3,7 @@ package com.masjidapp.service.impl;
 import com.masjidapp.dto.donation.DonationCreateRequest;
 import com.masjidapp.dto.donation.DonationDto;
 import com.masjidapp.entity.Campaign;
+import com.masjidapp.entity.CampaignStatus;
 import com.masjidapp.entity.Donation;
 import com.masjidapp.entity.DonationStatus;
 import com.masjidapp.entity.MasjidSettings;
@@ -50,6 +51,9 @@ public class DonationServiceImpl implements DonationService {
         try {
             Campaign campaign = campaignRepository.findById(UUID.fromString(campaignId))
                     .orElseThrow(() -> new ResourceNotFoundException("Campaign not found with id: " + campaignId));
+            if (campaign.getStatus() != CampaignStatus.active) {
+                throw new MARequestException("This campaign isn't taking donations any more.");
+            }
             Donation donation = Donation.builder()
                     .donorName(donationCreateRequest.getDonorName())
                     .campaign(campaign)
@@ -108,6 +112,25 @@ public class DonationServiceImpl implements DonationService {
                 UUID.fromString(campaignId),
                 amount
         );
+        closeIfGoalReached(UUID.fromString(campaignId));
+    }
+
+    /** A campaign set to close on its goal stops taking gifts once completed donations reach it. */
+    private void closeIfGoalReached(UUID campaignId) {
+        campaignRepository.findById(campaignId).ifPresent(campaign -> {
+            if (!campaign.isCloseOnGoal() || campaign.getStatus() != CampaignStatus.active
+                    || campaign.getGoalAmount() == null) {
+                return;
+            }
+            BigDecimal raised = donationRepository.sumCompletedAmountsByCampaignId(campaignId);
+            if (raised.compareTo(campaign.getGoalAmount()) >= 0) {
+                campaign.setStatus(CampaignStatus.completed);
+                campaign.setEndedAt(Instant.now());
+                campaign.setUpdatedAt(Instant.now());
+                campaignRepository.save(campaign);
+                log.info("Campaign {} reached its goal and closed", campaignId);
+            }
+        });
     }
 
     @Override

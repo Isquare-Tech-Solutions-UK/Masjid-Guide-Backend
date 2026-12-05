@@ -94,4 +94,34 @@ public class Campaign {
     @Column(name = "updated_at")
     private Instant updatedAt;
 
+    @Column(name = "show_on_app", nullable = false)
+    @Builder.Default
+    private boolean showOnApp = true;
+
+    @Column(name = "show_on_website", nullable = false)
+    @Builder.Default
+    private boolean showOnWebsite = true;
+
+    @Column(name = "show_on_tv", nullable = false)
+    @Builder.Default
+    private boolean showOnTv = false;
+
+    /** Stop taking gifts and mark the campaign completed once the goal is reached. */
+    @Column(name = "close_on_goal", nullable = false)
+    @Builder.Default
+    private boolean closeOnGoal = true;
+
+    /** Amount buttons in the app, comma separated whole pounds, e.g. "25,50,100". */
+    @Column(name = "suggested_amounts", nullable = false, length = 100)
+    @Builder.Default
+    private String suggestedAmounts = "25,50,100";
+
+    @Column(name = "show_recent_donors", nullable = false)
+    @Builder.Default
+    private boolean showRecentDonors = true;
+
+    /** Shown on the campaign in the app after it ends. */
+    @Column(name = "thank_you_message", length = 500)
+    private String thankYouMessage;
+
 }

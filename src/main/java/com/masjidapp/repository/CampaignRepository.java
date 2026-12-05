@@ -1,5 +1,9 @@
 package com.masjidapp.repository;
 
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Collection;
+import org.springframework.data.repository.query.Param;
 import com.masjidapp.entity.Campaign;
 import com.masjidapp.entity.CampaignStatus;
 import org.springframework.data.domain.Page;
@@ -29,4 +33,22 @@ public interface CampaignRepository extends JpaRepository<Campaign, UUID> {
 
     long countByStatus(CampaignStatus status);
 
+
+    // Compared as text: an enum literal in JPQL is cast to a Postgres type named after the Java class, which doesn't exist.
+    String STATUS_ORDER = "CASE CAST(c.status AS String) WHEN 'active' THEN 0 WHEN 'paused' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END";
+
+    /** Admin list: live first, then drafts, then finished; newest start first. {@code pattern} is a lower-case LIKE pattern. */
+    @Query("SELECT c FROM Campaign c WHERE c.status IN :statuses AND (LOWER(c.title) LIKE :pattern OR LOWER(c.category) LIKE :pattern) "
+            + "ORDER BY " + STATUS_ORDER + ", c.startDate DESC")
+    Page<Campaign> searchAdmin(@Param("statuses") Collection<CampaignStatus> statuses, @Param("pattern") String pattern, Pageable pageable);
+
+    @Query("SELECT c.status, COUNT(c) FROM Campaign c WHERE LOWER(c.title) LIKE :pattern OR LOWER(c.category) LIKE :pattern GROUP BY c.status")
+    List<Object[]> countByStatusMatching(@Param("pattern") String pattern);
+
+    @Query("SELECT COUNT(c) FROM Campaign c WHERE c.status IN :statuses AND c.endDate >= :from AND c.endDate < :to")
+    long countEndingBetween(@Param("statuses") Collection<CampaignStatus> statuses, @Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    Page<Campaign> findByStatusInAndShowOnAppTrueOrderByStartDateDescEndDateAsc(Collection<CampaignStatus> statuses, Pageable pageable);
+    Page<Campaign> findByStatusInAndShowOnWebsiteTrueOrderByStartDateDescEndDateAsc(Collection<CampaignStatus> statuses, Pageable pageable);
+    Page<Campaign> findByStatusInAndShowOnTvTrueOrderByStartDateDescEndDateAsc(Collection<CampaignStatus> statuses, Pageable pageable);
 }
