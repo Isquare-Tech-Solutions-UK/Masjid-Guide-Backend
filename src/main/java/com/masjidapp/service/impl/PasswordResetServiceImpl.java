@@ -50,11 +50,11 @@ public class PasswordResetServiceImpl implements PasswordResetService {
     private final Clock clock;
 
     /**
-     * The admin console. One shared address (console.masjidguide.com) where
+     * The admin console. One shared address (admin.masjidguide.com) where
      * admins land on their own masjid. A {slug} in it is replaced, should a
      * per-masjid address ever be used.
      */
-    @Value("${app.links.console-url:https://console.masjidguide.com}")
+    @Value("${app.links.console-url:https://admin.masjidguide.com}")
     private String consoleUrlTemplate;
 
     @Override

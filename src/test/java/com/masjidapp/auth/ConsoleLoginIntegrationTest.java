@@ -31,7 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * The shared console (console.masjidguide.com): admins sign in with no masjid
+ * The shared console (admin.masjidguide.com): admins sign in with no masjid
  * address and land on their own masjid.
  */
 @SpringBootTest
@@ -39,7 +39,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 class ConsoleLoginIntegrationTest {
 
-    private static final String CONSOLE_HOST = "console.masjidguide.com";
+    private static final String CONSOLE_HOST = "admin.masjidguide.com";
 
     @Autowired private MockMvc mvc;
     @Autowired private TenantTestSupport support;
@@ -108,7 +108,7 @@ class ConsoleLoginIntegrationTest {
                         .content("{\"email\":\"" + admin.getEmail() + "\"}"))
                 .andExpect(status().isOk());
         verify(emailService).send(eq(admin.getEmail()), anyString(),
-                contains("https://console.masjidguide.com/reset-password?token="));
+                contains("https://admin.masjidguide.com/reset-password?token="));
     }
 
     @Test

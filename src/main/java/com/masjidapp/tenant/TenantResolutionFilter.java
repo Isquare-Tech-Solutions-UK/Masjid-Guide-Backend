@@ -164,7 +164,7 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
 
     /**
      * Sign-in and password pages work on the shared console
-     * (console.masjidguide.com), where the masjid comes from the admin's account.
+     * (admin.masjidguide.com), where the masjid comes from the admin's account.
      */
     private static final java.util.Set<String> ADMIN_PATHS_WITHOUT_MASJID = java.util.Set.of(
             "/admin/auth/login", "/admin/auth/refresh", "/admin/auth/logout",

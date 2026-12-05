@@ -119,7 +119,7 @@ app:
   links:
     # The shared admin console (admins land on their own masjid); used in
     # password and invitation emails.
-    console-url: ${APP_CONSOLE_URL:https://console.masjidguide.com}
+    console-url: ${APP_CONSOLE_URL:https://admin.masjidguide.com}
   email:
     from: ${APP_EMAIL_FROM:Masjid Guide <no-reply@masjidguide.com>}
   s3:

@@ -22,9 +22,9 @@ Admins are global (`admin_users`) and linked to masjids through
 `admin_masjid_memberships`. Login and refresh only succeed for a masjid the
 admin belongs to, and the token is bound to it.
 
-### The shared console (console.masjidguide.com)
+### The shared console (admin.masjidguide.com)
 
-Every masjid's admins use one console at `console.masjidguide.com` (`console`
+Every masjid's admins use one console at `admin.masjidguide.com` (`admin`
 is a reserved subdomain, so the host names no masjid). Sign-in picks the
 masjid from the admin's account:
 
@@ -103,7 +103,7 @@ is stored. Setting a password signs out every session.
 
 Email goes through any SMTP provider (`SPRING_MAIL_*`). Without
 `SPRING_MAIL_HOST` emails are only logged. Links point at
-`APP_CONSOLE_URL` (default `https://console.masjidguide.com`).
+`APP_CONSOLE_URL` (default `https://admin.masjidguide.com`).
 `APP_BOOTSTRAP_STAFF_EMAIL` / `_PASSWORD` create the first staff account.
 
 Open-session-in-view stays on except under `/staff/**`

@@ -97,7 +97,7 @@ class OnboardingIntegrationTest {
         // ... and chooses one from the invitation.
         ArgumentCaptor<String> invite = ArgumentCaptor.forClass(String.class);
         verify(emailService).send(eq(adminEmail), anyString(), invite.capture());
-        assertThat(invite.getValue()).contains("https://console.masjidguide.com/reset-password?token=");
+        assertThat(invite.getValue()).contains("https://admin.masjidguide.com/reset-password?token=");
         String token = tokenFromEmailTo(adminEmail);
         mvc.perform(resetPassword(token, "NewPassword1!", slug)).andExpect(status().isOk());
         mvc.perform(login(adminEmail, "NewPassword1!", slug)).andExpect(status().isOk());
