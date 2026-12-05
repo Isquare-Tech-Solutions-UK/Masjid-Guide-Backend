@@ -24,8 +24,13 @@ public class DonationCauseServiceImpl implements DonationCauseService {
     @Override
     @Transactional(readOnly = true)
     public DonationCauseListResponse getAllCauses() {
-        List<String> causes = appMetaDataRepository.findByModuleName(CAMPAIGN_MODULE).stream()
+        List<AppMetaData> rows = appMetaDataRepository.findByModuleName(CAMPAIGN_MODULE);
+        if (rows.isEmpty()) {
+            return DonationCauseListResponse.builder().cause(com.masjidapp.quicksettings.QuickSettingsService.DEFAULT_CATEGORIES).build();
+        }
+        List<String> causes = rows.stream()
                 .filter(AppMetaData::isEnabled)
+                .sorted(java.util.Comparator.comparing(AppMetaData::getCreatedAt, java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
                 .map(AppMetaData::getValue)
                 .collect(Collectors.toList());
         return DonationCauseListResponse.builder().cause(causes).build();

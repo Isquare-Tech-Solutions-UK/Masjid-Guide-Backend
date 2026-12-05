@@ -94,11 +94,13 @@ class QuickSettingsIntegrationTest {
 
     @Test
     void categoriesSwitchOffRenameAndAddUpToSix() throws Exception {
-        data(post("/admin/quick-settings/categories").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Masjid development\"}"));
-        data(post("/admin/quick-settings/categories").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Help a brother or sister\"}"));
+        mvc.perform(member(get("/member/donation-cause")))
+                .andExpect(jsonPath("$.data.cause.length()").value(4));
         createCampaign("Roof", "Masjid development");
 
         JsonNode q = data(get("/admin/quick-settings"));
+        assertThat(q.at("/categories")).hasSize(4);
+        assertThat(q.at("/categories/0/name").asText()).isEqualTo("Masjid development");
         assertThat(q.at("/categories/0/campaigns").asLong()).isEqualTo(1);
         assertThat(q.at("/categories/0/liveCampaigns").asLong()).isEqualTo(1);
 
@@ -109,16 +111,16 @@ class QuickSettingsIntegrationTest {
 
         JsonNode off = data(patch("/admin/quick-settings/categories").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"Help a brother or sister\",\"on\":false}"));
-        assertThat(off.at("/categories/1/on").asBoolean()).isFalse();
+        assertThat(off.at("/categories/3/on").asBoolean()).isFalse();
         mvc.perform(member(get("/member/donation-cause")))
-                .andExpect(jsonPath("$.data.cause.length()").value(1));
+                .andExpect(jsonPath("$.data.cause.length()").value(3));
 
         JsonNode renamed = data(patch("/admin/quick-settings/categories").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"Masjid development\",\"newName\":\"Building fund\"}"));
         assertThat(renamed.at("/categories/0/name").asText()).isEqualTo("Building fund");
         assertThat(renamed.at("/categories/0/campaigns").asLong()).isEqualTo(1);
 
-        for (String name : new String[]{"A", "B", "C", "D"}) {
+        for (String name : new String[]{"Ramadan & Eid", "Zakat"}) {
             data(post("/admin/quick-settings/categories").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"" + name + "\"}"));
         }
         mvc.perform(admin(post("/admin/quick-settings/categories")).contentType(MediaType.APPLICATION_JSON)

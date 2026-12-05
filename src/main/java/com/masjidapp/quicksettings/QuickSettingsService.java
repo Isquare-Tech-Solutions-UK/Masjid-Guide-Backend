@@ -18,6 +18,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -41,6 +42,9 @@ public class QuickSettingsService {
     public static final String CAMPAIGN_MODULE = "campaign_module";
     public static final int MAX_CATEGORIES = 6;
     public static final int MAX_CATEGORY_LENGTH = 40;
+    /** A masjid starts with these; they can be renamed, switched off or added to. */
+    public static final List<String> DEFAULT_CATEGORIES = List.of("Masjid development", "Education & Dawah",
+            "Charity & welfare", "Help a brother or sister");
 
     private final CurrentMasjid currentMasjid;
     private final MasjidRepository masjidRepository;
@@ -48,8 +52,9 @@ public class QuickSettingsService {
     private final AppMetaDataRepository metaDataRepository;
     private final EntityManager em;
 
-    @Transactional(readOnly = true)
+    @Transactional
     public QuickSettings get() {
+        ensureDefaultCategories();
         Masjid masjid = currentMasjid.get();
         Set<String> hidden = lower(read(masjid.getHiddenEventTypes()));
         Map<String, Long> upcoming = upcomingByType();
@@ -149,6 +154,7 @@ public class QuickSettingsService {
 
     @Transactional
     public QuickSettings addCategory(String name) {
+        ensureDefaultCategories();
         String category = clean(name);
         if (category.length() > MAX_CATEGORY_LENGTH) {
             throw MARequestException.forField("name", "Keep it to " + MAX_CATEGORY_LENGTH + " characters");
@@ -202,6 +208,19 @@ public class QuickSettingsService {
     }
 
     // ── Helpers ──
+
+    /** A masjid that has never had categories gets the defaults, saved so they can be changed. */
+    private void ensureDefaultCategories() {
+        if (metaDataRepository.findByModuleName(CAMPAIGN_MODULE).isEmpty()) {
+            Instant at = Instant.now();
+            for (int i = 0; i < DEFAULT_CATEGORIES.size(); i++) {
+                AppMetaData row = AppMetaData.builder().moduleName(CAMPAIGN_MODULE).value(DEFAULT_CATEGORIES.get(i)).build();
+                metaDataRepository.save(row);
+                row.setCreatedAt(at.plusMillis(i));
+            }
+            metaDataRepository.flush();
+        }
+    }
 
     private List<AppMetaData> categories() {
         return metaDataRepository.findByModuleName(CAMPAIGN_MODULE).stream()
