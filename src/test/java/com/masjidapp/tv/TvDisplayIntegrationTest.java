@@ -83,8 +83,10 @@ class TvDisplayIntegrationTest {
 
     @Test
     void aScreenCanBeRenamedAndRemoved() throws Exception {
-        String screenToken = pairScreen();
-        String id = data(get("/admin/tv")).at("/screens/0/id").asText();
+        String screenToken = pairScreen("Entrance");
+        JsonNode before = data(get("/admin/tv"));
+        assertThat(before.at("/screens/0/name").asText()).isEqualTo("Entrance");
+        String id = before.at("/screens/0/id").asText();
 
         JsonNode renamed = data(patch("/admin/tv/screens/" + id).contentType(MediaType.APPLICATION_JSON).content("{\"name\":\" Main hall \"}"));
         assertThat(renamed.at("/screens/0/name").asText()).isEqualTo("Main hall");
@@ -121,11 +123,16 @@ class TvDisplayIntegrationTest {
     }
 
     private String pairScreen() throws Exception {
+        return pairScreen(null);
+    }
+
+    private String pairScreen(String name) throws Exception {
         String start = "/member/tv/pairing";
         JsonNode started = objectMapper.readTree(mvc.perform(post(start).servletPath(start).header("X-API-KEY", API_KEY))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).at("/data");
         data(post("/admin/tv/pair").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"code\":\"" + started.at("/code").asText() + "\"}"));
+                .content("{\"code\":\"" + started.at("/code").asText() + "\""
+                        + (name == null ? "" : ",\"name\":\"" + name + "\"") + "}"));
         return started.at("/pollToken").asText();
     }
 
