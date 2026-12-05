@@ -27,6 +27,6 @@ public record ChannelsOverview(App app, Website website, Tv tv) {
     public record Tv(String theme, List<Screen> screens) {
     }
 
-    public record Screen(UUID id, String name, LocalDateTime pairedAt, LocalDateTime lastSeenAt, boolean online) {
+    public record Screen(UUID id, String name, String layout, LocalDateTime pairedAt, LocalDateTime lastSeenAt, boolean online) {
     }
 }

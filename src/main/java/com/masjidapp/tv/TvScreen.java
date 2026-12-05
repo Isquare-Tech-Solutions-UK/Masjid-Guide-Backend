@@ -51,4 +51,9 @@ public class TvScreen {
 
     @Column(name = "last_seen_at")
     private LocalDateTime lastSeenAt;
+
+    /** classic or big ({@link TvDisplayService#LAYOUTS}). */
+    @Builder.Default
+    @Column(nullable = false, length = 16)
+    private String layout = TvDisplayService.DEFAULT_LAYOUT;
 }

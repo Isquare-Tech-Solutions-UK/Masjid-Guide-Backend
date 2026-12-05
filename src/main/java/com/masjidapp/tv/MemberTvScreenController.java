@@ -6,7 +6,11 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -32,5 +36,20 @@ public class MemberTvScreenController {
     public ResponseEntity<ApiResponse<TvDisplayService.ScreenDisplay>> heartbeat(
             @RequestHeader(value = SCREEN_TOKEN_HEADER, required = false) String screenToken) {
         return ResponseEntity.ok(ApiResponse.success(pairingService.heartbeat(screenToken)));
+    }
+
+    /** Either field may be left out to keep it. layout: classic or big. */
+    public record ScreenRequest(@Size(max = 40, message = "Keep the name under 40 characters") String name,
+                                String layout) {
+    }
+
+    @Operation(summary = "Change this screen's name or layout from the TV menu",
+            description = "Same headers as the check-in. Answers what the check-in answers. "
+                    + "The change shows in the admin's TV Screens list.")
+    @PatchMapping("/screen")
+    public ResponseEntity<ApiResponse<TvDisplayService.ScreenDisplay>> updateScreen(
+            @RequestHeader(value = SCREEN_TOKEN_HEADER, required = false) String screenToken,
+            @Valid @RequestBody ScreenRequest r) {
+        return ResponseEntity.ok(ApiResponse.success(pairingService.updateScreen(screenToken, r.name(), r.layout())));
     }
 }
