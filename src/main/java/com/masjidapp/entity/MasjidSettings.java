@@ -107,6 +107,48 @@ public class MasjidSettings {
     @Column(name = "stripe_keys_updated_by", length = 150)
     private String stripeKeysUpdatedBy;
 
+    // ── App, website & TV ──
+    /** Shown under the icon on people's phones; falls back to the masjid name. */
+    @Column(name = "app_name", length = 30)
+    private String appName;
+
+    /** Buttons, highlights and the current-prayer row in the app. */
+    @Column(name = "brand_colour", nullable = false, length = 7)
+    @Builder.Default
+    private String brandColour = "#077734";
+
+    /** not_started, in_review or live; our team moves it as the app is published. */
+    @Column(name = "app_status", nullable = false, length = 20)
+    @Builder.Default
+    private String appStatus = "not_started";
+
+    @Column(name = "app_store_url", length = 300)
+    private String appStoreUrl;
+
+    @Column(name = "play_store_url", length = 300)
+    private String playStoreUrl;
+
+    @Column(name = "share_message", length = 500)
+    private String shareMessage;
+
+    @Column(name = "website_enabled", nullable = false)
+    @Builder.Default
+    private boolean websiteEnabled = false;
+
+    @Column(name = "website_look", nullable = false, length = 30)
+    @Builder.Default
+    private String websiteLook = "classic";
+
+    @Column(name = "website_published_at")
+    private Instant websitePublishedAt;
+
+    @Column(name = "website_published_by", length = 150)
+    private String websitePublishedBy;
+
+    @Column(name = "tv_theme", nullable = false, length = 30)
+    @Builder.Default
+    private String tvTheme = "emerald";
+
     // ── Donation options (Donations & bank) ──
     /** Donors may tick a box to cover the processing fee. */
     @Column(name = "donations_cover_fee", nullable = false)

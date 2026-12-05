@@ -47,6 +47,7 @@ public class TvPairingService {
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final TvPairingRepository pairingRepository;
+    private final TvScreenRepository screenRepository;
     private final MasjidRepository masjidRepository;
     private final Clock clock;
 
@@ -108,8 +109,33 @@ public class TvPairingService {
         pairing.setPairedAt(now);
         pairing.setExpiresAt(now.plus(PAIRED_LIFETIME));
         pairingRepository.save(pairing);
+        // The TV keeps its poll token and names itself with it from now on.
+        screenRepository.save(TvScreen.builder()
+                .name("Screen " + (screenRepository.count() + 1))
+                .tokenHash(pairing.getPollTokenHash())
+                .pairedBy(adminUserId)
+                .pairedAt(now)
+                .lastSeenAt(now)
+                .build());
         log.info("TV paired: masjid={}, by admin {}", masjid.getSlug(), adminUserId);
         return MasjidRef.of(masjid);
+    }
+
+    /** What a screen learns when it checks in: its name. */
+    public record Heartbeat(String name) {
+    }
+
+    /**
+     * A paired TV checks in with the token it paired with. Answers 404 when the
+     * screen was removed, so the TV goes back to showing a pairing code.
+     */
+    @Transactional
+    public Heartbeat heartbeat(String screenToken) {
+        TvScreen screen = screenRepository.findByTokenHash(hash(screenToken == null ? "" : screenToken))
+                .orElseThrow(() -> new ResourceNotFoundException("This screen isn't connected any more. Show a new code."));
+        screen.setLastSeenAt(now());
+        screenRepository.save(screen);
+        return new Heartbeat(screen.getName());
     }
 
     /** Accepts what people type: lower case, spaces, dots or dashes. */

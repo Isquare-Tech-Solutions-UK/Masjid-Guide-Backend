@@ -18,6 +18,9 @@ public class MemberMasjidInfoResponse {
 
     private String name;
     private String organisation;
+    /** The app's name under the icon, and its brand colour (#rrggbb). */
+    private String appName;
+    private String brandColour;
     private String about;
     private String logoUrl;
     private MemberAddress address;
@@ -55,6 +58,8 @@ public class MemberMasjidInfoResponse {
         return MemberMasjidInfoResponse.builder()
                 .name(settings.getName())
                 .organisation(settings.getOrganisation())
+                .appName(settings.getAppName() != null && !settings.getAppName().isBlank() ? settings.getAppName() : settings.getName())
+                .brandColour(settings.getBrandColour())
                 .about(settings.getAbout())
                 .logoUrl(settings.getLogoUrl())
                 .address(buildAddress(settings.getAddress()))
