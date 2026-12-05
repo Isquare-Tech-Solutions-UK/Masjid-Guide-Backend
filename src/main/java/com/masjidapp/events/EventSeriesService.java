@@ -105,6 +105,7 @@ public class EventSeriesService {
                 .images(new ArrayList<>(template.getImages() == null ? List.of() : template.getImages()))
                 .description(template.getDescription())
                 .venue(template.getVenue())
+                .eventType(template.getEventType())
                 .status(template.getStatus())
                 .publishedAt(template.getPublishedAt())
                 .createdBy(template.getCreatedBy())

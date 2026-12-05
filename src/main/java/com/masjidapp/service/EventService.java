@@ -69,6 +69,12 @@ public interface EventService {
      */
     EventResponse getEventById(UUID eventId);
 
+    /** As {@link #getEventById}, with the admin names (created by, cancelled by). */
+    EventResponse getAdminEventById(UUID eventId);
+
+    /** How many events the admin list has for each status (published ones that ended count as completed), and in all. */
+    java.util.Map<String, Long> countAdminEvents(String search);
+
     /**
      * Get published events for members (API key protected).
      * - Only returns events with status = published.

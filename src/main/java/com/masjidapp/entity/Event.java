@@ -108,6 +108,14 @@ public class Event {
     @Column(name = "cancelled_at")
     private LocalDateTime cancelledAt;
 
+    /** One of the masjid's event types, e.g. "Talk"; null when none was picked. */
+    @Column(name = "event_type", length = 20)
+    private String eventType;
+
+    /** Full name of the admin who cancelled it, as it was then. */
+    @Column(name = "cancelled_by_name", length = 100)
+    private String cancelledByName;
+
     /** Shown to members with a cancelled event. */
     @Column(name = "cancel_reason", length = 500)
     private String cancelReason;

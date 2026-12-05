@@ -96,6 +96,7 @@ class EventReminderIntegrationTest {
     void noPushForWebsiteOnlyEventsOrRightAfterANotification() throws Exception {
         String websiteOnly = create("Open day", now.plusHours(6), "published", "false");
         String notified = create("Iftar", now.plusHours(8), "published", null);
+        clearInvocations(fcmService); // publishing sent a "New event" push
         TenantContext.runAs(masjid.getId(), () -> {
             Event e = eventRepository.findById(UUID.fromString(notified)).orElseThrow();
             e.setNotificationSentAt(now.minusHours(2));

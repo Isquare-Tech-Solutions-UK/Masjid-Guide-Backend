@@ -61,4 +61,11 @@ public class UpdateEventRequest {
 
     /** For an occurrence of a repeating event: true applies the change to it and every later occurrence. */
     private boolean applyToFollowing;
+
+    /** One of the masjid's event types; null leaves it, empty clears it. */
+    @jakarta.validation.constraints.Size(max = 20, message = "Type must be at most 20 characters")
+    private String type;
+
+    /** A published event shown in the app: tell everyone with a push that it changed. */
+    private boolean notifyMembers;
 }

@@ -63,6 +63,11 @@ public class Masjid {
     @Column(name = "jumuah_times", columnDefinition = "jsonb")
     private com.fasterxml.jackson.databind.JsonNode jumuahTimes;
 
+    /** The masjid's event types, e.g. ["Talk","Class"]; null means the default list. */
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "event_types", columnDefinition = "jsonb")
+    private com.fasterxml.jackson.databind.JsonNode eventTypes;
+
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 
