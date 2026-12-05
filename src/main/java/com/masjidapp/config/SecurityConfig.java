@@ -53,6 +53,9 @@ public class SecurityConfig {
                                 "/admin/auth/login",
                                 "/admin/auth/refresh",
                                 "/admin/auth/logout",
+                                "/admin/auth/forgot-password",
+                                "/admin/auth/reset-password",
+                                "/staff/auth/login",
                                 "/actuator/health",
                                 // Swagger UI & OpenAPI docs
                                 "/swagger-ui.html",
@@ -68,6 +71,9 @@ public class SecurityConfig {
 
                         // Webhook endpoints - authenticated by Stripe signature (see StripeWebhookController), not JWT
                         .requestMatchers("/webhooks/**").permitAll()
+
+                        // Staff console: iSquare staff with a staff token (see JwtAuthenticationFilter)
+                        .requestMatchers("/staff/**").hasRole("PLATFORM_STAFF")
 
                         // All other admin endpoints require JWT authentication
                         .requestMatchers("/admin/**").authenticated()

@@ -42,6 +42,20 @@ public class JwtTokenProvider {
         return generateAccessToken(claims, userDetails);
     }
 
+    /** Claim marking a staff-console token (no masjid). */
+    public static final String STAFF_CLAIM = "staff";
+
+    /** Access token for the staff console. Carries no masjid and has no refresh token. */
+    public String generateStaffAccessToken(UserDetails userDetails) {
+        Map<String, Object> claims = new HashMap<>();
+        claims.put(STAFF_CLAIM, Boolean.TRUE);
+        return generateAccessToken(claims, userDetails);
+    }
+
+    public boolean isStaffToken(String token) {
+        return Boolean.TRUE.equals(extractClaim(token, claims -> claims.get(STAFF_CLAIM, Boolean.class)));
+    }
+
     /** The token's masjid, or empty for a token issued before 2.0. */
     public Optional<UUID> extractMasjidId(String token) {
         String value = extractClaim(token, claims -> claims.get(MASJID_CLAIM, String.class));

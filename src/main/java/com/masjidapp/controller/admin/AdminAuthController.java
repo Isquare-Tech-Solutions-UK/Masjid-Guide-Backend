@@ -1,6 +1,8 @@
 package com.masjidapp.controller.admin;
 
 import com.masjidapp.dto.request.ChangePasswordRequest;
+import com.masjidapp.dto.request.ForgotPasswordRequest;
+import com.masjidapp.dto.request.ResetPasswordRequest;
 import com.masjidapp.dto.request.LoginRequest;
 import com.masjidapp.dto.response.AdminUserResponse;
 import com.masjidapp.dto.response.ApiResponse;
@@ -10,6 +12,7 @@ import com.masjidapp.dto.response.RefreshTokenResponse;
 import com.masjidapp.entity.AdminUser;
 import com.masjidapp.repository.AdminUserRepository;
 import com.masjidapp.service.AuthService;
+import com.masjidapp.service.PasswordResetService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -46,6 +49,30 @@ public class AdminAuthController {
 
     private final AuthService authService;
     private final AdminUserRepository adminUserRepository;
+    private final PasswordResetService passwordResetService;
+
+    /**
+     * POST /admin/auth/forgot-password
+     * Always answers the same, whether or not the email is an admin of this masjid.
+     */
+    @Operation(summary = "Forgot Password", description = "Emails a one-hour reset link if the email belongs to an admin of this masjid. The answer is the same either way.")
+    @PostMapping("/forgot-password")
+    public ResponseEntity<ApiResponse<MessageResponse>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        passwordResetService.requestReset(request.getEmail());
+        return ResponseEntity.ok(ApiResponse.success(
+                MessageResponse.of("If that email belongs to an admin, a reset link is on its way.")));
+    }
+
+    /**
+     * POST /admin/auth/reset-password
+     * Sets a password from a reset or invitation link, and signs out every session.
+     */
+    @Operation(summary = "Reset Password", description = "Sets a new password from a reset or invitation link. All existing sessions are signed out.")
+    @PostMapping("/reset-password")
+    public ResponseEntity<ApiResponse<MessageResponse>> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        passwordResetService.resetPassword(request.getToken(), request.getNewPassword());
+        return ResponseEntity.ok(ApiResponse.success(MessageResponse.of("Password updated. You can sign in now.")));
+    }
 
     @Operation(summary = "Admin Login", description = "Authenticate an admin user with email and password. Returns a JWT access token in the response body and sets a refresh token as an HttpOnly cookie.")
     @ApiResponses(value = {

@@ -65,11 +65,41 @@ Two layers, so one mistake does not leak data:
 - `ScheduledAnnouncementJob` runs every minute and sends each masjid's due
   scheduled announcements, using the masjid's own time zone.
 
+## Onboarding (MG-178)
+
+iSquare staff onboard masjids through `/staff/**`:
+
+| Call | What it does |
+|---|---|
+| `POST /staff/auth/login` | Staff token (30 minutes, no refresh). Only `admin_users.is_platform_staff` accounts. |
+| `GET /staff/masjids` | Every masjid. |
+| `POST /staff/masjids` | Creates the masjid, its settings, the default donation causes and its first admin, then emails the admin a 7-day link to choose a password. |
+| `POST /staff/masjids/{id}/status` | `active` or `suspended`. |
+| `POST /staff/masjids/{id}/invite` | Sends an admin a new invitation link. |
+
+A staff token works only under `/staff/**`; on a masjid's admin pages it gets
+`403 STAFF_TOKEN_NOT_FOR_MASJID`. A masjid admin's token gets 403 under
+`/staff/**`. Staff actions on a masjid go to that masjid's audit log.
+
+Admins reset their own password with `POST /admin/auth/forgot-password` and
+`POST /admin/auth/reset-password` on their masjid's address. Links are
+one-time, last one hour (reset) or 7 days (invite), and only their SHA-256
+is stored. Setting a password signs out every session.
+
+Email goes through any SMTP provider (`SPRING_MAIL_*`). Without
+`SPRING_MAIL_HOST` emails are only logged. Links point at
+`APP_CONSOLE_URL` (default `https://{slug}.masjidguide.com/admin`).
+`APP_BOOTSTRAP_STAFF_EMAIL` / `_PASSWORD` create the first staff account.
+
+Open-session-in-view stays on except under `/staff/**`
+(`OpenSessionInViewConfig`): Hibernate fixes a session's masjid when it opens,
+and staff work needs fresh root sessions.
+
 ## Not in this change
 
 - Push topics are still global (`announcements`, `events`): per-masjid topics
   come with read counts in MG-180, together with the app change.
-- Creating masjids and their admins from a staff tool is MG-178.
+- The staff screen in the Console comes with MG-182.
 
 ## Tests
 
