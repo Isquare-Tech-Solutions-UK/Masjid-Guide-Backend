@@ -29,7 +29,14 @@ public class MemberMasjidInfoResponse {
     private MemberCapacity capacity;
     private List<String> services;
     private List<String> facilities;
+    /** True when the masjid can take card donations: its Stripe keys are saved. */
     private boolean donationsEnabled;
+    /**
+     * The masjid website's donate page, for a TV's scan-to-give QR code; a
+     * campaign is picked with {@code ?campaign={id}}. Null when the website is
+     * off, its Donate section is hidden, or donations are not set up.
+     */
+    private String donateUrl;
 
     @Data
     @Builder
@@ -68,7 +75,7 @@ public class MemberMasjidInfoResponse {
                 .capacity(buildCapacity(settings.getCapacity()))
                 .services(buildEnabledServices(settings.getServices()))
                 .facilities(buildEnabledFacilities(settings.getFacilities()))
-                .donationsEnabled(hasPaymentConfigured(settings.getPayment()))
+                .donationsEnabled(donationsEnabled(settings))
                 .build();
     }
 
@@ -140,9 +147,12 @@ public class MemberMasjidInfoResponse {
         }
     }
 
-    private static boolean hasPaymentConfigured(MasjidSettings.Payment payment) {
-        if (payment == null) return false;
-        return (payment.getBankAccountName() != null && !payment.getBankAccountName().isBlank())
-                || (payment.getBankAccountNumber() != null && !payment.getBankAccountNumber().isBlank());
+    /** Online donations are paid on the masjid's own Stripe account, so they need both keys. */
+    public static boolean donationsEnabled(MasjidSettings settings) {
+        return notBlank(settings.getStripePublishableKey()) && notBlank(settings.getStripeSecretKey());
+    }
+
+    private static boolean notBlank(String value) {
+        return value != null && !value.isBlank();
     }
 }
