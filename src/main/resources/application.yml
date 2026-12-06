@@ -130,6 +130,12 @@ app:
     zone: Europe/London
     # A 20-minute call (Figma 01.13), so the times are 20 minutes apart.
     minutes: 20
+    # The shared live demo masjid (com.masjidapp.demo.live): off unless enabled.
+    live:
+      enabled: ${APP_DEMO_LIVE_ENABLED:false}
+      slug: ${APP_DEMO_LIVE_SLUG:demo}
+      email: ${APP_DEMO_LIVE_EMAIL:demo@masjidguide.com}
+      password: ${APP_DEMO_LIVE_PASSWORD:MasjidGuideDemo}
   s3:
     # Retained only so pre-migration image URLs stored in the DB can still be
     # recognized and deleted; these are not used for new uploads.

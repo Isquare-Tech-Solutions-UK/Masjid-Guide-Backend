@@ -41,6 +41,7 @@ public class PasswordResetServiceImpl implements PasswordResetService {
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
+    private final com.masjidapp.demo.live.LiveDemoProperties liveDemoProperties;
     private final AdminUserRepository adminUserRepository;
     private final AdminMasjidMembershipRepository membershipRepository;
     private final MasjidRepository masjidRepository;
@@ -61,6 +62,10 @@ public class PasswordResetServiceImpl implements PasswordResetService {
     @Override
     @Transactional
     public void requestReset(String email) {
+        if (liveDemoProperties.isDemoEmail(email)) {
+            log.info("Password reset ignored for the live demo login");
+            return;
+        }
         AdminUser admin = adminUserRepository.findByEmail(email).filter(AdminUser::isActive).orElse(null);
         if (admin == null) {
             log.info("Password reset requested for an email that is not an active admin");
