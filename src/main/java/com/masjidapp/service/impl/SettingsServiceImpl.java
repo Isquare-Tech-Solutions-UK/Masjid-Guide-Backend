@@ -7,6 +7,7 @@ import com.masjidapp.dto.response.MemberMasjidInfoResponse;
 import com.masjidapp.entity.MasjidSettings;
 import com.masjidapp.exception.MARequestException;
 import com.masjidapp.exception.ResourceNotFoundException;
+import com.masjidapp.repository.MasjidRepository;
 import com.masjidapp.repository.SettingsRepository;
 import com.masjidapp.service.S3Service;
 import com.masjidapp.service.SettingsService;
@@ -14,6 +15,7 @@ import com.masjidapp.service.StripeKeyService;
 import com.masjidapp.tenant.TenantContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -36,6 +38,14 @@ public class SettingsServiceImpl implements SettingsService {
     private final SettingsRepository settingsRepository;
     private final StripeKeyService stripeKeyService;
     private final S3Service s3Service;
+    private final MasjidRepository masjidRepository;
+
+    @Value("${app.links.website-domain:masjidguide.com}")
+    private String websiteDomain;
+
+    /** Local testing: every masjid's website is at this address instead of its subdomain. */
+    @Value("${app.links.website-url:}")
+    private String websiteUrlOverride;
 
     /** Most services or facilities a masjid can add of its own, and the longest name of one. */
     static final int MAX_OTHER = 12;
@@ -113,7 +123,20 @@ public class SettingsServiceImpl implements SettingsService {
     public MemberMasjidInfoResponse getMasjidInfo() {
         MasjidSettings settings = getSettingsEntity();
         log.info("Retrieved masjid info for member API: id={}", settings.getId());
-        return MemberMasjidInfoResponse.fromEntity(settings);
+        MemberMasjidInfoResponse info = MemberMasjidInfoResponse.fromEntity(settings);
+        if (info.isDonationsEnabled() && settings.isWebsiteEnabled() && settings.isWebsiteShowDonate()) {
+            masjidRepository.findById(TenantContext.requireMasjidId())
+                    .ifPresent(masjid -> info.setDonateUrl(websiteUrl(masjid.getSlug()) + "/donate"));
+        }
+        return info;
+    }
+
+    /** The masjid's website: {@code https://{slug}.{websiteDomain}}, or the local override. */
+    private String websiteUrl(String slug) {
+        if (websiteUrlOverride != null && !websiteUrlOverride.isBlank()) {
+            return websiteUrlOverride.replaceAll("/+$", "");
+        }
+        return "https://" + slug + "." + websiteDomain;
     }
 
     @Override
