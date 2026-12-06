@@ -69,6 +69,7 @@ public class StaffService {
     private final PasswordEncoder passwordEncoder;
     private final TenancyProperties tenancyProperties;
     private final TransactionTemplate transactionTemplate;
+    private final com.masjidapp.demo.live.LiveDemoProperties liveDemoProperties;
 
     public record StaffToken(String accessToken, long expiresIn) {
     }
@@ -101,7 +102,8 @@ public class StaffService {
 
     public OnboardingResult createMasjid(CreateMasjidRequest request, AdminUser staff, String ip, String userAgent) {
         String slug = request.slug().trim().toLowerCase();
-        if (tenancyProperties.getReservedSubdomains().contains(slug)) {
+        if (tenancyProperties.getReservedSubdomains().contains(slug)
+                || (liveDemoProperties.enabled() && liveDemoProperties.slug().equalsIgnoreCase(slug))) {
             throw new IllegalArgumentException("'" + slug + "' is reserved and cannot be a masjid's address");
         }
         String timezone = StringUtils.hasText(request.timezone()) ? request.timezone().trim() : "Europe/London";
