@@ -14,7 +14,7 @@ public record LiveDemoProperties(Boolean enabled, String slug, String name, Stri
     public LiveDemoProperties {
         if (enabled == null) enabled = false;
         if (slug == null || slug.isBlank()) slug = "demo";
-        if (name == null || name.isBlank()) name = "Masjid Al-Noor";
+        if (name == null || name.isBlank()) name = "Masjid Abu Bakar";
         if (town == null || town.isBlank()) town = "Dartford";
         if (email == null || email.isBlank()) email = "demo@masjidguide.com";
         if (password == null || password.isBlank()) password = "MasjidGuideDemo";
