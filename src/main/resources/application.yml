@@ -122,6 +122,12 @@ app:
     console-url: ${APP_CONSOLE_URL:https://admin.masjidguide.com}
     # The API as Stripe reaches it; shown to admins as their webhook URL.
     public-api-url: ${APP_PUBLIC_API_URL:https://api.masjidguide.com/api/v1}
+    # Masjid websites live at https://{slug}.{website-domain}; TVs link their
+    # scan-to-give QR codes to the website's donate page.
+    website-domain: ${APP_WEBSITE_DOMAIN:masjidguide.com}
+    # Local testing only: one address for every masjid's website, such as
+    # http://192.168.1.20:3102, so a phone can open what the TV's QR code shows.
+    website-url: ${APP_WEBSITE_URL:}
   email:
     from: ${APP_EMAIL_FROM:Masjid Guide <no-reply@masjidguide.com>}
   # Book a demo on masjidguide.com: see com.masjidapp.demo.DemoProperties.
