@@ -11,6 +11,11 @@ import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
@@ -291,6 +296,45 @@ public class GlobalExceptionHandler {
                                 .build();
 
                 return ResponseEntity.badRequest().body(response);
+        }
+
+        /**
+         * A path that matches no endpoint is a 404, not a server error.
+         */
+        @ExceptionHandler(NoResourceFoundException.class)
+        public ResponseEntity<ErrorResponse> handleNoResource(NoResourceFoundException ex) {
+                log.debug("No endpoint: {}", ex.getResourcePath());
+                return clientError(HttpStatus.NOT_FOUND, "NOT_FOUND", "Not found");
+        }
+
+        /**
+         * A path or query value of the wrong type (a bad id, a word for a number) is a 400.
+         */
+        @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+        public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+                log.warn("Bad value for '{}': {}", ex.getName(), ex.getValue());
+                return clientError(HttpStatus.BAD_REQUEST, "BAD_REQUEST", "Invalid value for '" + ex.getName() + "'");
+        }
+
+        @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+        public ResponseEntity<ErrorResponse> handleMethodNotSupported(HttpRequestMethodNotSupportedException ex) {
+                log.warn("Method not allowed: {}", ex.getMethod());
+                return clientError(HttpStatus.METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED",
+                                ex.getMethod() + " is not supported here");
+        }
+
+        @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+        public ResponseEntity<ErrorResponse> handleMediaTypeNotSupported(HttpMediaTypeNotSupportedException ex) {
+                log.warn("Unsupported content type: {}", ex.getContentType());
+                return clientError(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE",
+                                "Unsupported content type");
+        }
+
+        private static ResponseEntity<ErrorResponse> clientError(HttpStatusCode status, String code, String message) {
+                return ResponseEntity.status(status).body(ErrorResponse.builder()
+                                .error(ErrorDetails.builder().code(code).message(message).build())
+                                .meta(Meta.now())
+                                .build());
         }
 
         /**
