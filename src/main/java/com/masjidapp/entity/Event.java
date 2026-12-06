@@ -1,5 +1,6 @@
 package com.masjidapp.entity;
 
+import org.hibernate.annotations.TenantId;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -42,6 +43,12 @@ public class Event {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
+
+    /** Owning masjid. Set by Hibernate from the current tenant on insert and
+     *  added to every query, so one masjid never sees another's rows. */
+    @TenantId
+    @Column(name = "masjid_id", nullable = false, updatable = false)
+    private UUID masjidId;
 
     @Column(nullable = false, length = 255)
     private String title;
@@ -93,6 +100,35 @@ public class Event {
 
     @Column(name = "published_at")
     private LocalDateTime publishedAt;
+
+    /** When the 12-hour reminder went out; cleared when the event moves. */
+    @Column(name = "reminder_sent_at")
+    private LocalDateTime reminderSentAt;
+
+    @Column(name = "cancelled_at")
+    private LocalDateTime cancelledAt;
+
+    /** One of the masjid's event types, e.g. "Talk"; null when none was picked. */
+    @Column(name = "event_type", length = 20)
+    private String eventType;
+
+    /** Full name of the admin who cancelled it, as it was then. */
+    @Column(name = "cancelled_by_name", length = 100)
+    private String cancelledByName;
+
+    /** Shown to members with a cancelled event. */
+    @Column(name = "cancel_reason", length = 500)
+    private String cancelReason;
+
+    /** The repeat rule this event is an occurrence of; null for a one-off event. */
+    @ManyToOne
+    @JoinColumn(name = "series_id")
+    private com.masjidapp.events.EventSeries series;
+
+    /** Where it shows: the app, the masjid website, the TV. */
+    @jakarta.persistence.Embedded
+    @Builder.Default
+    private ChannelFlags channels = ChannelFlags.everywhere();
 
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

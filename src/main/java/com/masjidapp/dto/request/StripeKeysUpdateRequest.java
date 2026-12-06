@@ -13,13 +13,12 @@ public class StripeKeysUpdateRequest {
             example = "pk_live_51ABc...", requiredMode = Schema.RequiredMode.REQUIRED)
     private String publishableKey;
 
-    @NotBlank
-    @Schema(description = "Stripe secret key (stored encrypted at rest; never returned)",
-            example = "sk_live_51ABc...", requiredMode = Schema.RequiredMode.REQUIRED)
+    @Schema(description = "Stripe secret key (stored encrypted at rest; never returned). "
+            + "Leave empty to keep the saved key when updating.", example = "sk_live_51ABc...")
     private String secretKey;
 
     @Schema(description = "Webhook signing secret from the charity's Stripe dashboard "
-            + "(stored encrypted). Required for donation confirmation to work.",
+            + "(stored encrypted). Required for donation confirmation to work. Leave empty to keep the saved one.",
             example = "whsec_...")
     private String webhookSecret;
 }

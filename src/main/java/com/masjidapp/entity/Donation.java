@@ -1,5 +1,6 @@
 package com.masjidapp.entity;
 
+import org.hibernate.annotations.TenantId;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -35,6 +36,12 @@ public class Donation {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
+
+    /** Owning masjid. Set by Hibernate from the current tenant on insert and
+     *  added to every query, so one masjid never sees another's rows. */
+    @TenantId
+    @Column(name = "masjid_id", nullable = false, updatable = false)
+    private UUID masjidId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "campaign_id", nullable = false)

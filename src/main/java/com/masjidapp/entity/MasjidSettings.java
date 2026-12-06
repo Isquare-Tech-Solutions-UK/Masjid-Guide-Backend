@@ -1,5 +1,6 @@
 package com.masjidapp.entity;
 
+import org.hibernate.annotations.TenantId;
 import com.masjidapp.util.crypto.EncryptedStringConverter;
 import jakarta.persistence.*;
 import lombok.*;
@@ -23,8 +24,18 @@ public class MasjidSettings {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
+    /** Owning masjid. Set by Hibernate from the current tenant on insert and
+     *  added to every query, so one masjid never sees another's rows. */
+    @TenantId
+    @Column(name = "masjid_id", nullable = false, updatable = false)
+    private UUID masjidId;
+
     @Column(nullable = false, length = 100)
     private String name;
+
+    /** The charity or association that runs the masjid, e.g. "North West Kent Muslim Association". */
+    @Column(length = 150)
+    private String organisation;
 
     @Column(columnDefinition = "TEXT")
     private String about;
@@ -92,6 +103,117 @@ public class MasjidSettings {
     @Column(name = "stripe_keys_updated_at")
     private Instant stripeKeysUpdatedAt;
 
+    /** Name of the admin who last saved or removed the Stripe keys. */
+    @Column(name = "stripe_keys_updated_by", length = 150)
+    private String stripeKeysUpdatedBy;
+
+    // ── App, website & TV ──
+    /** Shown under the icon on people's phones; falls back to the masjid name. */
+    @Column(name = "app_name", length = 30)
+    private String appName;
+
+    /** Buttons, highlights and the current-prayer row in the app. */
+    @Column(name = "brand_colour", nullable = false, length = 7)
+    @Builder.Default
+    private String brandColour = "#077734";
+
+    /** not_started, in_review or live; our team moves it as the app is published. */
+    @Column(name = "app_status", nullable = false, length = 20)
+    @Builder.Default
+    private String appStatus = "not_started";
+
+    @Column(name = "app_store_url", length = 300)
+    private String appStoreUrl;
+
+    @Column(name = "play_store_url", length = 300)
+    private String playStoreUrl;
+
+    @Column(name = "share_message", length = 500)
+    private String shareMessage;
+
+    @Column(name = "website_enabled", nullable = false)
+    @Builder.Default
+    private boolean websiteEnabled = false;
+
+    @Column(name = "website_look", nullable = false, length = 30)
+    @Builder.Default
+    private String websiteLook = "classic";
+
+    @Column(name = "website_published_at")
+    private Instant websitePublishedAt;
+
+    @Column(name = "website_published_by", length = 150)
+    private String websitePublishedBy;
+
+    @Column(name = "website_show_prayer", nullable = false)
+    @Builder.Default
+    private boolean websiteShowPrayer = true;
+
+    @Column(name = "website_show_events", nullable = false)
+    @Builder.Default
+    private boolean websiteShowEvents = true;
+
+    @Column(name = "website_show_announcements", nullable = false)
+    @Builder.Default
+    private boolean websiteShowAnnouncements = true;
+
+    @Column(name = "website_show_donate", nullable = false)
+    @Builder.Default
+    private boolean websiteShowDonate = true;
+
+    @Column(name = "website_show_about", nullable = false)
+    @Builder.Default
+    private boolean websiteShowAbout = true;
+
+    @Column(name = "tv_theme", nullable = false, length = 30)
+    @Builder.Default
+    private String tvTheme = "emerald";
+
+    @Column(name = "tv_show_announcements", nullable = false)
+    @Builder.Default
+    private boolean tvShowAnnouncements = true;
+
+    @Column(name = "tv_show_events", nullable = false)
+    @Builder.Default
+    private boolean tvShowEvents = true;
+
+    @Column(name = "tv_show_campaign", nullable = false)
+    @Builder.Default
+    private boolean tvShowCampaign = true;
+
+    @Column(name = "tv_jumuah_mode", nullable = false)
+    @Builder.Default
+    private boolean tvJumuahMode = true;
+
+    /** Covers every screen while set and not past {@link #emergencyUntil} (null = until stopped). */
+    @Column(name = "emergency_message", length = 120)
+    private String emergencyMessage;
+
+    @Column(name = "emergency_started_at")
+    private Instant emergencyStartedAt;
+
+    @Column(name = "emergency_until")
+    private Instant emergencyUntil;
+
+    @Column(name = "emergency_started_by", length = 150)
+    private String emergencyStartedBy;
+
+    // ── Donation options (Donations & bank) ──
+    /** Donors may tick a box to cover the processing fee. */
+    @Column(name = "donations_cover_fee", nullable = false)
+    @Builder.Default
+    private boolean donationsCoverFee = true;
+
+    /** Donors may hide their name. */
+    @Column(name = "donations_anonymous", nullable = false)
+    @Builder.Default
+    private boolean donationsAnonymous = true;
+
+    /** Campaigns may list recent donors (first name and initial). */
+    @Column(name = "donations_recent_donors", nullable = false)
+    @Builder.Default
+    private boolean donationsRecentDonors = true;
+
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 
@@ -146,6 +268,9 @@ public class MasjidSettings {
         @Builder.Default private Boolean counseling = false;
         @Builder.Default private Boolean newMuslimSupport = false;
         @Builder.Default private Boolean funeralService = false;
+        @Builder.Default private Boolean hifzClasses = false;
+        /** Services the masjid added itself, shown as written. */
+        @Builder.Default private java.util.List<String> other = new java.util.ArrayList<>();
     }
 
     @Data @NoArgsConstructor @AllArgsConstructor @Builder
@@ -155,6 +280,10 @@ public class MasjidSettings {
         @Builder.Default private Boolean shoeRacks = false;
         @Builder.Default private Boolean wuduFacilities = false;
         @Builder.Default private Boolean washroom = false;
+        @Builder.Default private Boolean stepFreeAccess = false;
+        @Builder.Default private Boolean library = false;
+        /** Facilities the masjid added itself, shown as written. */
+        @Builder.Default private java.util.List<String> other = new java.util.ArrayList<>();
     }
 
     @Data @NoArgsConstructor @AllArgsConstructor @Builder

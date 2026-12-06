@@ -9,8 +9,11 @@
 spring:
   datasource:
     url: jdbc:postgresql://localhost:5432/masjid_app
-    username: postgres
-    password: postgres
+    # Not a superuser: superusers skip row-level security (docs/multi-tenancy.md).
+    #   CREATE ROLE app LOGIN PASSWORD 'app';
+    #   CREATE DATABASE masjid_app OWNER app;
+    username: app
+    password: app
 
 jwt:
   # Any base64 string of at least 32 bytes. Generate one with: openssl rand -base64 32
@@ -25,6 +28,11 @@ app:
   encryption:
     # Base64 of 32 random bytes. Generate one with: openssl rand -base64 32
     master-key: REPLACE_WITH_openssl_rand_base64_32
+
+app.tenancy:
+  # Lets requests without X-Masjid-Id or a masjid subdomain use this masjid
+  # (create it through staff onboarding first). Leave empty to refuse them.
+  default-slug: ""
 
 member:
   api:

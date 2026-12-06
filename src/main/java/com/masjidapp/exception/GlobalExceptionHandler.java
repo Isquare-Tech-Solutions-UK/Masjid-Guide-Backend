@@ -113,11 +113,29 @@ public class GlobalExceptionHandler {
                                 .error(ErrorDetails.builder()
                                                 .code("INVALID_CREDENTIALS")
                                                 .message(ex.getMessage())
+                                                .details(ex.getDetails())
                                                 .build())
                                 .meta(Meta.now())
                                 .build();
 
                 return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(response);
+        }
+
+        /**
+         * Sign-in paused after too many wrong passwords
+         */
+        @ExceptionHandler(AccountLockedException.class)
+        public ResponseEntity<ErrorResponse> handleAccountLocked(AccountLockedException ex) {
+                ErrorResponse response = ErrorResponse.builder()
+                                .error(ErrorDetails.builder()
+                                                .code("ACCOUNT_LOCKED")
+                                                .message(ex.getMessage())
+                                                .details(Map.of("lockedUntil", ex.getLockedUntil().toString()))
+                                                .build())
+                                .meta(Meta.now())
+                                .build();
+
+                return ResponseEntity.status(HttpStatus.LOCKED).body(response);
         }
 
         /**
@@ -210,6 +228,35 @@ public class GlobalExceptionHandler {
                 return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
         }
 
+        @ExceptionHandler(MasjidChoiceRequiredException.class)
+        public ResponseEntity<ErrorResponse> handleMasjidChoice(MasjidChoiceRequiredException ex) {
+                ErrorResponse response = ErrorResponse.builder()
+                                .error(ErrorDetails.builder()
+                                                .code("MASJID_CHOICE_REQUIRED")
+                                                .message(ex.getMessage())
+                                                .details(Map.of("masjids", ex.getMasjids()))
+                                                .build())
+                                .meta(Meta.now())
+                                .build();
+
+                return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
+        }
+
+        @ExceptionHandler(ConflictException.class)
+        public ResponseEntity<ErrorResponse> handleConflict(ConflictException ex) {
+                log.warn("Conflict: {}", ex.getMessage());
+
+                ErrorResponse response = ErrorResponse.builder()
+                                .error(ErrorDetails.builder()
+                                                .code("CONFLICT")
+                                                .message(ex.getMessage())
+                                                .build())
+                                .meta(Meta.now())
+                                .build();
+
+                return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
+        }
+
         /**
          * Handle illegal argument / bad request errors
          */
@@ -286,7 +333,7 @@ public class GlobalExceptionHandler {
         public static class ErrorDetails {
                 private String code;
                 private String message;
-                private Map<String, String> details;
+                private Map<String, ?> details;
         }
 
         @Data
@@ -314,8 +361,9 @@ public class GlobalExceptionHandler {
 
                 ErrorResponse response = ErrorResponse.builder()
                                 .error(ErrorDetails.builder()
-                                                .code("BAD_REQUEST")
+                                                .code(ex.getField() == null ? "BAD_REQUEST" : "VALIDATION_ERROR")
                                                 .message(ex.getMessage())
+                                                .details(ex.getField() == null ? null : Map.of(ex.getField(), ex.getMessage()))
                                                 .build())
                                 .meta(Meta.now())
                                 .build();

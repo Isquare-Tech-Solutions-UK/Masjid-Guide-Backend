@@ -42,6 +42,10 @@ public class PrayerTimeResponse {
     @JsonProperty("updatedAt")
     private LocalDateTime updatedAt;
 
+    /** Who last saved this day, or null when not recorded. */
+    @JsonProperty("updatedByName")
+    private String updatedByName;
+
     /**
      * Convert PrayerTime entity to PrayerTimeResponse DTO
      */
@@ -66,6 +70,7 @@ public class PrayerTimeResponse {
                 .jumuahTimes(prayerTime.getJumuahTimes())
                 .createdAt(prayerTime.getCreatedAt())
                 .updatedAt(prayerTime.getUpdatedAt())
+                .updatedByName(prayerTime.getUpdatedByName())
                 .build();
     }
 

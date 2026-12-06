@@ -35,7 +35,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDateTime;
+import com.masjidapp.push.PushService;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -49,6 +51,7 @@ public class AdminAnnouncementController {
 
     private final AnnouncementService announcementService;
     private final AuthRequestContainer authRequestContainer;
+    private final PushService pushService;
 
     @Operation(summary = "Create Announcement", description = "Create a new announcement.")
     @ApiResponses(value = {
@@ -69,6 +72,27 @@ public class AdminAnnouncementController {
                 .body(ApiResponse.success(response));
     }
 
+    @Operation(summary = "Count Announcements (Admin)", description = "Counts for the filter tabs: all, draft, scheduled and sent, with the same search as the list.")
+    @GetMapping("/counts")
+    public ResponseEntity<ApiResponse<Map<String, Long>>> countAnnouncements(
+            @Parameter(description = "Same search as the list") @RequestParam(required = false) String search) {
+        return ResponseEntity.ok(ApiResponse.success(announcementService.countAdminAnnouncements(search)));
+    }
+
+    public record WebsiteAndTvRequest(
+            @Schema(description = "Show on the website; omit to keep") Boolean showOnWebsite,
+            @Schema(description = "Show on the masjid TV; omit to keep") Boolean showOnTv) {
+    }
+
+    @Operation(summary = "Show or hide on website and TV", description = "Takes an announcement off the website and TV (or back on, for undo). The app keeps it and no push is sent. Works on sent announcements too.")
+    @PatchMapping("/{id}/channels")
+    public ResponseEntity<ApiResponse<AnnouncementResponse>> setWebsiteAndTv(
+            @Parameter(description = "UUID of the announcement", required = true) @PathVariable UUID id,
+            @RequestBody WebsiteAndTvRequest request) {
+        AnnouncementResponse updated = announcementService.setWebsiteAndTv(id, request.showOnWebsite(), request.showOnTv());
+        return ResponseEntity.ok(ApiResponse.success(withReadCounts(List.of(updated)).get(0)));
+    }
+
     @Operation(summary = "List Announcements (Admin)", description = "Returns all announcements with optional filters and pagination.")
     @GetMapping
     public ResponseEntity<ApiResponse<Map<String, Object>>> getAnnouncementsForAdmin(
@@ -86,7 +110,7 @@ public class AdminAnnouncementController {
                 status, startDate, endDate, search, pageable);
 
         Map<String, Object> data = new HashMap<>();
-        data.put("content", pageResult.getContent());
+        data.put("content", withReadCounts(pageResult.getContent()));
         data.put("pagination", buildPagination(pageResult));
 
         return ResponseEntity.ok(ApiResponse.success(data));
@@ -98,9 +122,9 @@ public class AdminAnnouncementController {
             @Parameter(description = "UUID of the announcement", required = true) @PathVariable UUID id) {
         log.info("Fetching announcement by ID: {}", id);
 
-        AnnouncementResponse response = announcementService.getAnnouncementById(id);
+        AnnouncementResponse response = announcementService.getAdminAnnouncementById(id);
 
-        return ResponseEntity.ok(ApiResponse.success(response));
+        return ResponseEntity.ok(ApiResponse.success(withReadCounts(List.of(response)).get(0)));
     }
 
     @Operation(summary = "Update Announcement", description = "Update announcement details. Cannot change status from sent to another state.")
@@ -179,6 +203,14 @@ public class AdminAnnouncementController {
         result.put("announcementId", id);
 
         return ResponseEntity.ok(ApiResponse.success(result));
+    }
+
+    /** Adds how many app installs opened each announcement ("read by N people"). */
+    private List<AnnouncementResponse> withReadCounts(List<AnnouncementResponse> announcements) {
+        Map<UUID, Long> counts = pushService.readCounts(
+                announcements.stream().map(AnnouncementResponse::getId).toList());
+        announcements.forEach(a -> a.setReadCount(counts.getOrDefault(a.getId(), 0L)));
+        return announcements;
     }
 
     private Map<String, Object> buildPagination(Page<?> page) {

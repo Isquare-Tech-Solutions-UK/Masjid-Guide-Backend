@@ -1,6 +1,7 @@
 
 package com.masjidapp.service.impl;
 
+import com.masjidapp.tenant.TenantContext;
 import com.masjidapp.config.MinioConfig;
 import com.masjidapp.service.S3Service;
 import io.minio.MinioClient;
@@ -31,7 +32,10 @@ import java.util.UUID;
  * - Return public object URLs
  *
  * Key Structure:
- * events/{year}/{month}/{uuid}-{index}.{extension}
+ * masjids/{masjidId}/events/{year}/{month}/{uuid}-{index}.{extension}
+ *
+ * Every key sits under its masjid's prefix, and deletes refuse keys outside
+ * the current masjid's prefix.
  */
 @Service
 @RequiredArgsConstructor
@@ -153,6 +157,10 @@ public class S3ServiceImpl implements S3Service {
                 log.warn("MinIO Delete Skipped: URL does not match expected bucket prefix. url={}", url);
                 continue;
             }
+            if (!key.startsWith(masjidPrefix())) {
+                log.warn("MinIO Delete Skipped: key is outside the current masjid's prefix. key={}", key);
+                continue;
+            }
 
             try {
                 RemoveObjectArgs removeRequest = RemoveObjectArgs.builder()
@@ -170,6 +178,19 @@ public class S3ServiceImpl implements S3Service {
         }
 
         log.info("MinIO Delete Completed: totalDeleted={}", imageUrls.size());
+    }
+
+    @Override
+    public String uploadMasjidLogo(MultipartFile file) {
+        String key = String.format("%slogo/%s%s", masjidPrefix(), UUID.randomUUID(), extractExtension(file.getOriginalFilename()));
+        try {
+            uploadToMinio(key, file);
+        } catch (Exception ex) {
+            log.error("MinIO Logo Upload Failed: key={}, error={}", key, ex.getMessage(), ex);
+            throw new RuntimeException("Failed to upload logo to MinIO", ex);
+        }
+        log.info("MinIO Logo Upload Success: key={}, size={} bytes", key, file.getSize());
+        return generatePublicUrl(key);
     }
 
     /**
@@ -208,7 +229,12 @@ public class S3ServiceImpl implements S3Service {
         LocalDate today = LocalDate.now();
         String year = today.format(DateTimeFormatter.ofPattern("yyyy"));
         String month = today.format(DateTimeFormatter.ofPattern("MM"));
-        return String.format("events/%s/%s", year, month);
+        return String.format("%sevents/%s/%s", masjidPrefix(), year, month);
+    }
+
+    /** {@code masjids/{masjidId}/}: the only part of the bucket this request may touch. */
+    private String masjidPrefix() {
+        return "masjids/" + TenantContext.requireMasjidId() + "/";
     }
 
     /**

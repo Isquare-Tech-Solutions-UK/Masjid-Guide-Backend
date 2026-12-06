@@ -36,7 +36,12 @@ public interface EventService {
     /**
      * Delete a draft event.
      */
-    void deleteEvent(UUID eventId, AdminUser deletedBy);
+    default void deleteEvent(UUID eventId, AdminUser deletedBy) {
+        deleteEvent(eventId, deletedBy, false);
+    }
+
+    /** Soft-deletes an event; with {@code andFollowing}, also every later occurrence of its series, and ends the series. */
+    void deleteEvent(UUID eventId, AdminUser deletedBy, boolean andFollowing);
 
     /**
      * Change the status of an event.
@@ -64,17 +69,48 @@ public interface EventService {
      */
     EventResponse getEventById(UUID eventId);
 
+    /** As {@link #getEventById}, with the admin names (created by, cancelled by). */
+    EventResponse getAdminEventById(UUID eventId);
+
+    /** How many events the admin list has for each status (published ones that ended count as completed), and in all. */
+    java.util.Map<String, Long> countAdminEvents(String search);
+
     /**
      * Get published events for members (API key protected).
      * - Only returns events with status = published.
      * - Supports upcoming/past and date range filters.
+     */
+    default Page<EventResponse> getMemberEvents(
+            Boolean upcoming,
+            Boolean past,
+            LocalDateTime startDate,
+            LocalDateTime endDate,
+            com.masjidapp.entity.Channel channel,
+            Pageable pageable) {
+        return getMemberEvents(upcoming, past, startDate, endDate, channel, false, pageable);
+    }
+
+    /**
+     * Published events for members. With {@code includeCancelled}, also events
+     * that were published and then cancelled. Upcoming events come soonest first,
+     * past events latest first.
      */
     Page<EventResponse> getMemberEvents(
             Boolean upcoming,
             Boolean past,
             LocalDateTime startDate,
             LocalDateTime endDate,
+            com.masjidapp.entity.Channel channel,
+            boolean includeCancelled,
             Pageable pageable);
+
+    /**
+     * Cancels an event and, unless {@code notify} is false, tells members with
+     * one push. With {@code andFollowing}, also every later occurrence of its
+     * series, which then ends. Returns the cancelled event.
+     */
+    EventResponse cancelEvent(UUID eventId, String reason, boolean notify, boolean andFollowing,
+                              AdminUser cancelledBy, String ipAddress, String userAgent);
 
     /**
      * Send a push notification for a published event to all registered devices.

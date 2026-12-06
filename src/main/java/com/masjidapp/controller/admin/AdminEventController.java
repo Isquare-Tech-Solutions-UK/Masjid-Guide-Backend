@@ -91,6 +91,16 @@ public class AdminEventController {
                         @Parameter(description = "Event Description") @RequestParam("description") String description,
                         @Parameter(description = "Event Venue") @RequestParam("venue") String venue,
                         @Parameter(description = "Status (draft, published)", example = "draft") @RequestParam(value = "status", required = false, defaultValue = "draft") String status,
+                        @Parameter(description = "Show in the app (default true)") @RequestParam(value = "showOnApp", required = false) Boolean showOnApp,
+                        @Parameter(description = "Show on the masjid website (default true)") @RequestParam(value = "showOnWebsite", required = false) Boolean showOnWebsite,
+                        @Parameter(description = "Show on the masjid TV (default true)") @RequestParam(value = "showOnTv", required = false) Boolean showOnTv,
+                        @Parameter(description = "Event type, e.g. Talk; a new one is added to the masjid's event types") @RequestParam(value = "type", required = false) String type,
+                        @Parameter(description = "Repeat: none (default), daily, weekly or monthly") @RequestParam(value = "repeat", required = false) String repeat,
+                        @Parameter(description = "Every N days, weeks or months (default 1, at most 12)") @RequestParam(value = "repeatInterval", required = false) Integer repeatInterval,
+                        @Parameter(description = "Weekly: days, e.g. MON,FRI (default the event's weekday, which must be included)") @RequestParam(value = "repeatDays", required = false) String repeatDays,
+                        @Parameter(description = "Monthly: date (the 15th, default) or weekday (the first Friday; the 5th means last)") @RequestParam(value = "repeatMonthlyBy", required = false) String repeatMonthlyBy,
+                        @Parameter(description = "Last day of the repeat, yyyy-MM-dd, at most two years ahead") @RequestParam(value = "repeatUntil", required = false) String repeatUntil,
+                        @Parameter(description = "Number of occurrences including the first, 2 to 200. With neither this nor repeatUntil it repeats until deleted") @RequestParam(value = "repeatCount", required = false) Integer repeatCount,
                         @Parameter(description = "Event Images") @RequestPart(value = "images", required = false) List<MultipartFile> images) {
 
                 log.info("Received request to create event. title={}, speaker={}, date={}",
@@ -105,6 +115,16 @@ public class AdminEventController {
                                 .description(description)
                                 .venue(venue)
                                 .status(status)
+                                .showOnApp(showOnApp)
+                                .showOnWebsite(showOnWebsite)
+                                .showOnTv(showOnTv)
+                                .type(type)
+                                .repeat(repeat)
+                                .repeatInterval(repeatInterval)
+                                .repeatDays(repeatDays)
+                                .repeatMonthlyBy(repeatMonthlyBy)
+                                .repeatUntil(repeatUntil)
+                                .repeatCount(repeatCount)
                                 .build();
                 validate(request);
 
@@ -113,6 +133,13 @@ public class AdminEventController {
 
                 return ResponseEntity.status(HttpStatus.CREATED)
                                 .body(ApiResponse.success(eventResponse));
+        }
+
+        @Operation(summary = "Count Events (Admin)", description = "How many events each status filter holds, for the list's filter tabs. A published event that has ended counts as completed.")
+        @GetMapping("/counts")
+        public ResponseEntity<ApiResponse<Map<String, Long>>> countEvents(
+                        @Parameter(description = "Same search as the list") @RequestParam(required = false) String search) {
+                return ResponseEntity.ok(ApiResponse.success(eventService.countAdminEvents(search)));
         }
 
         /**
@@ -165,7 +192,7 @@ public class AdminEventController {
                         @Parameter(description = "UUID of the event", required = true) @PathVariable UUID id) {
                 log.info("Fetching event by ID: {}", id);
 
-                EventResponse eventResponse = eventService.getEventById(id);
+                EventResponse eventResponse = eventService.getAdminEventById(id);
 
                 return ResponseEntity.ok(ApiResponse.success(eventResponse));
         }
@@ -194,7 +221,13 @@ public class AdminEventController {
                         @Parameter(description = "Event Description") @RequestParam(value = "description", required = false) String description,
                         @Parameter(description = "Event Venue") @RequestParam(value = "venue", required = false) String venue,
                         @Parameter(description = "Status (draft, published)") @RequestParam(value = "status", required = false) String status,
+                        @Parameter(description = "Show in the app (default true)") @RequestParam(value = "showOnApp", required = false) Boolean showOnApp,
+                        @Parameter(description = "Show on the masjid website (default true)") @RequestParam(value = "showOnWebsite", required = false) Boolean showOnWebsite,
+                        @Parameter(description = "Show on the masjid TV (default true)") @RequestParam(value = "showOnTv", required = false) Boolean showOnTv,
                         @Parameter(description = "New Images to replace old ones") @RequestPart(value = "images", required = false) List<MultipartFile> images,
+                        @Parameter(description = "Repeating event: also change every later occurrence. A new time moves each to that time on its own day") @RequestParam(value = "applyToFollowing", required = false, defaultValue = "false") boolean applyToFollowing,
+                        @Parameter(description = "Event type; omit to keep, send empty to clear") @RequestParam(value = "type", required = false) String type,
+                        @Parameter(description = "Live event shown in the app: send everyone an \"Event updated\" push") @RequestParam(value = "notifyMembers", required = false, defaultValue = "false") boolean notifyMembers,
                         HttpServletRequest httpRequest) {
 
                 log.info("Received request to update event. id={}, title={}", id, title);
@@ -208,6 +241,12 @@ public class AdminEventController {
                 request.setDescription(description);
                 request.setVenue(venue);
                 request.setStatus(status);
+                request.setShowOnApp(showOnApp);
+                request.setShowOnWebsite(showOnWebsite);
+                request.setShowOnTv(showOnTv);
+                request.setApplyToFollowing(applyToFollowing);
+                request.setType(type);
+                request.setNotifyMembers(notifyMembers);
                 validate(request);
 
                 String ipAddress = httpRequest.getRemoteAddr();
@@ -235,9 +274,10 @@ public class AdminEventController {
         @DeleteMapping("/{id}")
         @PreAuthorize("hasRole('admin') or hasRole('super_admin')")
         public ResponseEntity<ApiResponse<UUID>> deleteEvent(
-                        @Parameter(description = "UUID of the event", required = true) @PathVariable UUID id) {
-                log.info("Received request to delete event: {}", id);
-                eventService.deleteEvent(id, authRequestContainer.getAdminUser());
+                        @Parameter(description = "UUID of the event", required = true) @PathVariable UUID id,
+                        @Parameter(description = "Repeating event: also delete every later occurrence and stop the repeat") @RequestParam(value = "andFollowing", required = false, defaultValue = "false") boolean andFollowing) {
+                log.info("Received request to delete event: {}, andFollowing={}", id, andFollowing);
+                eventService.deleteEvent(id, authRequestContainer.getAdminUser(), andFollowing);
                 return ResponseEntity.ok(ApiResponse.success(id));
         }
 
@@ -272,6 +312,28 @@ public class AdminEventController {
 
                 return ResponseEntity.ok(ApiResponse.success(updated));
         }
+        /** Body of POST /admin/events/{id}/cancel. */
+        public record CancelRequest(
+                        @Schema(description = "Shown to members, at most 500 characters") String reason,
+                        @Schema(description = "Tell members with a push (default true; only for published events shown in the app)") Boolean notifyMembers,
+                        @Schema(description = "Repeating event: also cancel every later occurrence and stop the repeat") Boolean andFollowing) {
+        }
+
+        @Operation(summary = "Cancel Event", description = "Marks the event cancelled with an optional reason and, for a published event, sends one push to members. The event stays visible with status cancelled. 400 if it is already cancelled or has happened.")
+        @PostMapping("/{id}/cancel")
+        public ResponseEntity<ApiResponse<EventResponse>> cancelEvent(
+                        @Parameter(description = "UUID of the event", required = true) @PathVariable UUID id,
+                        @org.springframework.web.bind.annotation.RequestBody(required = false) CancelRequest body,
+                        HttpServletRequest httpRequest) {
+                CancelRequest request = body == null ? new CancelRequest(null, null, null) : body;
+                log.info("Received request to cancel event. id={}, andFollowing={}", id, request.andFollowing());
+                EventResponse cancelled = eventService.cancelEvent(id, request.reason(),
+                                !Boolean.FALSE.equals(request.notifyMembers()), Boolean.TRUE.equals(request.andFollowing()),
+                                authRequestContainer.getAdminUser(), httpRequest.getRemoteAddr(),
+                                httpRequest.getHeader("User-Agent"));
+                return ResponseEntity.ok(ApiResponse.success(cancelled));
+        }
+
         /**
          * POST /admin/events/{id}/notify
          * Send a push notification for a published event to all registered devices.

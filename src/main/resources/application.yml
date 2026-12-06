@@ -21,6 +21,9 @@ spring:
 
   # JPA Configuration
   jpa:
+    # Open-session-in-view is registered by OpenSessionInViewConfig instead
+    # (everywhere except /staff/**).
+    open-in-view: false
     hibernate:
       ddl-auto: validate
     show-sql: false
@@ -36,6 +39,10 @@ spring:
     baseline-on-migrate: true
 
 management:
+  # An SMTP outage must not mark the API unhealthy (it would restart the container).
+  health:
+    mail:
+      enabled: false
   endpoints:
     web:
       exposure:
@@ -95,6 +102,40 @@ minio:
   secure: ${MINIO_SECURE:false}
 
 app:
+  # Multi-tenancy: see com.masjidapp.tenant.TenancyProperties.
+  tenancy:
+    base-domain: ${APP_TENANCY_BASE_DOMAIN:masjidguide.com}
+    default-slug: ${APP_TENANCY_DEFAULT_SLUG:}
+  scheduler:
+    enabled: ${APP_SCHEDULER_ENABLED:true}
+  bootstrap-admin:
+    email: ${APP_BOOTSTRAP_ADMIN_EMAIL:}
+    password: ${APP_BOOTSTRAP_ADMIN_PASSWORD:}
+    masjid-slug: ${APP_BOOTSTRAP_ADMIN_MASJID_SLUG:}
+  # First iSquare staff account for the staff console (created only if missing).
+  bootstrap-staff:
+    email: ${APP_BOOTSTRAP_STAFF_EMAIL:}
+    password: ${APP_BOOTSTRAP_STAFF_PASSWORD:}
+  links:
+    # The shared admin console (admins land on their own masjid); used in
+    # password and invitation emails.
+    console-url: ${APP_CONSOLE_URL:https://admin.masjidguide.com}
+    # The API as Stripe reaches it; shown to admins as their webhook URL.
+    public-api-url: ${APP_PUBLIC_API_URL:https://api.masjidguide.com/api/v1}
+  email:
+    from: ${APP_EMAIL_FROM:Masjid Guide <no-reply@masjidguide.com>}
+  # Book a demo on masjidguide.com: see com.masjidapp.demo.DemoProperties.
+  demo:
+    notify-email: ${APP_DEMO_NOTIFY_EMAIL:}
+    zone: Europe/London
+    # A 20-minute call (Figma 01.13), so the times are 20 minutes apart.
+    minutes: 20
+    # The shared live demo masjid (com.masjidapp.demo.live): off unless enabled.
+    live:
+      enabled: ${APP_DEMO_LIVE_ENABLED:false}
+      slug: ${APP_DEMO_LIVE_SLUG:demo}
+      email: ${APP_DEMO_LIVE_EMAIL:demo@masjidguide.com}
+      password: ${APP_DEMO_LIVE_PASSWORD:MasjidGuideDemo}
   s3:
     # Retained only so pre-migration image URLs stored in the DB can still be
     # recognized and deleted; these are not used for new uploads.

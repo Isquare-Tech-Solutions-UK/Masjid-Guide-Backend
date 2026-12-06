@@ -1,5 +1,7 @@
 package com.masjidapp.dto.request;
 
+import java.util.List;
+import jakarta.validation.constraints.Size;
 import com.masjidapp.entity.CampaignStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
@@ -39,4 +41,23 @@ public class CampaignCreateRequest {
 
     @Schema(description = "Initial status — draft or active", example = "active", defaultValue = "draft")
     private CampaignStatus status = CampaignStatus.draft;
+
+    @Schema(description = "Show in the mobile app", defaultValue = "true")
+    private Boolean showOnApp;
+
+    @Schema(description = "Show on the masjid website", defaultValue = "true")
+    private Boolean showOnWebsite;
+
+    @Schema(description = "Show on Masjid TV with a QR code", defaultValue = "false")
+    private Boolean showOnTv;
+
+    @Schema(description = "Stop taking gifts once the goal is reached", defaultValue = "true")
+    private Boolean closeOnGoal;
+
+    @Schema(description = "Amount buttons in the app, whole pounds", example = "[25, 50, 100]")
+    @Size(max = 6)
+    private List<@Positive Integer> suggestedAmounts;
+
+    @Schema(description = "Show recent donors (first name and initial) in the app", defaultValue = "true")
+    private Boolean showRecentDonors;
 }

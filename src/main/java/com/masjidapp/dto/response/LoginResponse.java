@@ -29,4 +29,8 @@ public class LoginResponse {
     @JsonProperty("user")
     private AdminUserResponse user;
 
+
+    /** The masjid this session is for. */
+    private MasjidRef masjid;
+
 }

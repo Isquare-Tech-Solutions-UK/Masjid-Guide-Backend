@@ -4,8 +4,10 @@ import com.masjidapp.dto.campaign.CampaignDto;
 import com.masjidapp.dto.donation.DonationCreateRequest;
 import com.masjidapp.dto.donation.DonationDto;
 import com.masjidapp.dto.response.ApiResponse;
+import com.masjidapp.repository.DonationRepository;
 import com.masjidapp.service.DonationService;
 import com.masjidapp.service.impl.CampaignDonationQueryService;
+import com.masjidapp.tenant.CurrentMasjid;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -23,6 +25,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -36,6 +41,8 @@ public class DonationController {
 
     private final DonationService donationService;
     private final CampaignDonationQueryService campaignDonationQueryService;
+    private final DonationRepository donationRepository;
+    private final CurrentMasjid currentMasjid;
 
     @GetMapping("campaigns")
     @Operation(
@@ -43,8 +50,10 @@ public class DonationController {
             description = "Returns a paginated list of active and paused campaigns available for member donations."
     )
     public ResponseEntity<ApiResponse<Map<String, Object>>> getActivePausedCampaigns(
+            @io.swagger.v3.oas.annotations.Parameter(description = "Only campaigns shown on app, website or tv; all when left out")
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String channel,
             @ParameterObject @PageableDefault(page = 0, size = 5) Pageable pageable) {
-        Page<CampaignDto> pageResult = campaignDonationQueryService.getActivePausedCampaigns(pageable);
+        Page<CampaignDto> pageResult = campaignDonationQueryService.getActivePausedCampaigns(channel, pageable);
         Map<String, Object> data = new HashMap<>();
         data.put("content", pageResult.getContent());
         data.put("pagination", buildPagination(pageResult));
@@ -60,6 +69,24 @@ public class DonationController {
             @PathVariable("id") String campaignId,
             @Valid @RequestBody DonationCreateRequest donationCreateRequest) {
         return ResponseEntity.ok(ApiResponse.success(donationService.donateToCampaign(campaignId, donationCreateRequest)));
+    }
+
+    @GetMapping("donations/summary")
+    @Operation(
+            summary = "This year's giving",
+            description = "Total of completed donations and how many there were, from 1 January of the current year "
+                    + "in the masjid's own time zone. The app shows it above the campaigns."
+    )
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getDonationSummary() {
+        ZoneId zone = currentMasjid.zone();
+        LocalDate firstOfYear = LocalDate.now(zone).withDayOfYear(1);
+        Instant from = firstOfYear.atStartOfDay(zone).toInstant();
+        Instant to = firstOfYear.plusYears(1).atStartOfDay(zone).toInstant();
+        Map<String, Object> data = new HashMap<>();
+        data.put("year", firstOfYear.getYear());
+        data.put("raisedThisYear", donationRepository.sumCompletedBetween(from, to));
+        data.put("donationsThisYear", donationRepository.countCompletedBetween(from, to));
+        return ResponseEntity.ok(ApiResponse.success(data));
     }
 
     @GetMapping("donations/{id}/status")

@@ -21,4 +21,10 @@ public interface S3Service {
      * @param imageUrls list of public S3 URLs to delete
      */
     void deleteEventImages(List<String> imageUrls);
+
+    /**
+     * Upload the masjid's logo and return its public URL. The key sits under
+     * the current masjid's prefix, so {@link #deleteEventImages} can remove it.
+     */
+    String uploadMasjidLogo(MultipartFile file);
 }

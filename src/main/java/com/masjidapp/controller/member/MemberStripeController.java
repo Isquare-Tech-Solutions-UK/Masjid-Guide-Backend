@@ -23,6 +23,8 @@ import java.util.Map;
 public class MemberStripeController {
 
     private final StripeKeyService stripeKeyService;
+    private final com.masjidapp.service.SettingsService settingsService;
+    private final com.masjidapp.config.StripeConfig stripeConfig;
 
     @GetMapping("/publishable-key")
     @Operation(
@@ -33,5 +35,21 @@ public class MemberStripeController {
     public ResponseEntity<ApiResponse<Map<String, String>>> getPublishableKey() {
         return ResponseEntity.ok(ApiResponse.success(
                 Map.of("publishableKey", stripeKeyService.getPublishableKey())));
+    }
+
+    @GetMapping("/donation-options")
+    @Operation(summary = "Get donation options",
+            description = "Whether donors may cover the fee or give anonymously, and whether campaigns show recent donors. "
+                    + "feePercent and feeFixed let the app show the cover-the-fee amount before checkout: "
+                    + "fee = (amount + feeFixed) / (1 - feePercent) - amount, rounded to the penny.")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getDonationOptions() {
+        com.masjidapp.dto.settings.DonationOptions options = settingsService.getDonationOptions();
+        Map<String, Object> data = new java.util.LinkedHashMap<>();
+        data.put("coverFee", options.getCoverFee());
+        data.put("anonymous", options.getAnonymous());
+        data.put("recentDonors", options.getRecentDonors());
+        data.put("feePercent", stripeConfig.getFeePercent());
+        data.put("feeFixed", stripeConfig.getFeeFixed());
+        return ResponseEntity.ok(ApiResponse.success(data));
     }
 }

@@ -2,6 +2,7 @@ package com.masjidapp.config;
 
 import com.masjidapp.security.JwtAuthenticationFilter;
 import com.masjidapp.security.MemberApiKeyFilter;
+import com.masjidapp.tenant.TenantResolutionFilter;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -37,6 +38,7 @@ public class SecurityConfig {
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final UserDetailsService userDetailsService;
     private final MemberApiKeyFilter memberApiKeyFilter;
+    private final TenantResolutionFilter tenantResolutionFilter;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -51,6 +53,11 @@ public class SecurityConfig {
                                 "/admin/auth/login",
                                 "/admin/auth/refresh",
                                 "/admin/auth/logout",
+                                "/admin/auth/forgot-password",
+                                "/admin/auth/reset-password",
+                                "/admin/auth/reset-password/check",
+                                "/admin/auth/confirm-email",
+                                "/staff/auth/login",
                                 "/actuator/health",
                                 // Swagger UI & OpenAPI docs
                                 "/swagger-ui.html",
@@ -67,6 +74,15 @@ public class SecurityConfig {
                         // Webhook endpoints - authenticated by Stripe signature (see StripeWebhookController), not JWT
                         .requestMatchers("/webhooks/**").permitAll()
 
+                        // Product site: book a demo and local business interest (PublicDemoController, PublicLocalBusinessController)
+                        .requestMatchers("/public/**").permitAll()
+
+                        // Public links opened from a QR code (see AppLinkController)
+                        .requestMatchers("/links/**").permitAll()
+
+                        // Staff console: iSquare staff with a staff token (see JwtAuthenticationFilter)
+                        .requestMatchers("/staff/**").hasRole("PLATFORM_STAFF")
+
                         // All other admin endpoints require JWT authentication
                         .requestMatchers("/admin/**").authenticated()
 
@@ -77,6 +93,8 @@ public class SecurityConfig {
                 .addFilterBefore(memberApiKeyFilter, UsernamePasswordAuthenticationFilter.class)
                 // Then handle JWT auth for /admin/** paths
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                // Then pick the masjid (needs the token's masjid claim from the JWT filter)
+                .addFilterAfter(tenantResolutionFilter, JwtAuthenticationFilter.class)
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((request, response, authException) -> {
                             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);

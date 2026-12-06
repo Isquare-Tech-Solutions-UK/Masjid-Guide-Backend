@@ -18,6 +18,7 @@ import javax.crypto.SecretKey;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 
@@ -26,7 +27,47 @@ import java.util.function.Function;
 @Slf4j
 public class JwtTokenProvider {
 
+    /** Claim naming the masjid an admin token was issued for. */
+    public static final String MASJID_CLAIM = "masjid_id";
+
     private final JwtConfig jwtConfig;
+
+    /**
+     * Access token for one admin at one masjid. Each token is bound to the
+     * masjid it was issued for; using it for another masjid is refused.
+     */
+    public String generateAccessToken(UserDetails userDetails, UUID masjidId) {
+        Map<String, Object> claims = new HashMap<>();
+        claims.put(MASJID_CLAIM, masjidId.toString());
+        return generateAccessToken(claims, userDetails);
+    }
+
+    /** Claim marking a staff-console token (no masjid). */
+    public static final String STAFF_CLAIM = "staff";
+
+    /** Access token for the staff console. Carries no masjid and has no refresh token. */
+    public String generateStaffAccessToken(UserDetails userDetails) {
+        Map<String, Object> claims = new HashMap<>();
+        claims.put(STAFF_CLAIM, Boolean.TRUE);
+        return generateAccessToken(claims, userDetails);
+    }
+
+    public boolean isStaffToken(String token) {
+        return Boolean.TRUE.equals(extractClaim(token, claims -> claims.get(STAFF_CLAIM, Boolean.class)));
+    }
+
+    /** The token's masjid, or empty for a token issued before 2.0. */
+    public Optional<UUID> extractMasjidId(String token) {
+        String value = extractClaim(token, claims -> claims.get(MASJID_CLAIM, String.class));
+        if (value == null) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(UUID.fromString(value));
+        } catch (IllegalArgumentException ex) {
+            return Optional.empty();
+        }
+    }
 
     /**
      * Generate access token for a user

@@ -50,6 +50,10 @@ public class MemberPrayerTimeResponse {
     @JsonProperty("nextPrayer")
     private NextPrayerInfo nextPrayer;
 
+    /** Today's view only: this or the coming Friday's Jumu'ah times, for the app and the TV. */
+    @JsonProperty("nextJumuah")
+    private com.masjidapp.jumuah.JumuahService.NextJumuah nextJumuah;
+
     /**
      * Convert PrayerTime entity to member response DTO (without nextPrayer).
      */

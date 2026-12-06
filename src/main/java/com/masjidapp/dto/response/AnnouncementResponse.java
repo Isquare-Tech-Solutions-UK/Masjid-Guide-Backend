@@ -25,6 +25,23 @@ public class AnnouncementResponse {
     private LocalDateTime notificationSentAt;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    private Boolean showOnApp;
+    private Boolean showOnWebsite;
+    private Boolean showOnTv;
+    private Boolean important;
+    /** Admin only: how many app installs opened it. */
+    private Long readCount;
+    private String link;
+    private LocalDateTime sentAt;
+    /** Admin only: phones with the app when the push went out. */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private Integer recipientCount;
+    /** Admin only. */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private String createdByName;
+    /** Admin only. */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private String sentByName;
 
     public static AnnouncementResponse fromEntity(Announcement announcement) {
         if (announcement == null) return null;
@@ -39,6 +56,22 @@ public class AnnouncementResponse {
                 .notificationSentAt(announcement.getNotificationSentAt())
                 .createdAt(announcement.getCreatedAt())
                 .updatedAt(announcement.getUpdatedAt())
+                .showOnApp(announcement.getChannels().isApp())
+                .showOnWebsite(announcement.getChannels().isWebsite())
+                .showOnTv(announcement.getChannels().isTv())
+                .important(announcement.isImportant())
+                .link(announcement.getLink())
+                .sentAt(announcement.getSentAt())
                 .build();
+    }
+
+    /** With the admin-only fields: who created and sent it, and how many phones it went to. */
+    public static AnnouncementResponse forAdmin(Announcement announcement) {
+        AnnouncementResponse response = fromEntity(announcement);
+        if (response == null) return null;
+        response.setCreatedByName(announcement.getCreatedBy() != null ? announcement.getCreatedBy().getFullName() : null);
+        response.setSentByName(announcement.getSentByName());
+        response.setRecipientCount(announcement.getRecipientCount());
+        return response;
     }
 }

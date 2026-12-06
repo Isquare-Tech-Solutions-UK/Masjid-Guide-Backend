@@ -54,6 +54,40 @@ public class CreateEventRequest {
      * Allowed: draft, published.
      */
     private String status;
+
+    @io.swagger.v3.oas.annotations.media.Schema(description = "Show in the app (default true)")
+    private Boolean showOnApp;
+
+    @io.swagger.v3.oas.annotations.media.Schema(description = "Show on the masjid website (default true)")
+    private Boolean showOnWebsite;
+
+    @io.swagger.v3.oas.annotations.media.Schema(description = "Show on the masjid TV (default true)")
+    private Boolean showOnTv;
+
+    @io.swagger.v3.oas.annotations.media.Schema(description = "One of the masjid's event types, at most 20 characters")
+    @jakarta.validation.constraints.Size(max = 20, message = "Type must be at most 20 characters")
+    private String type;
+
+    @io.swagger.v3.oas.annotations.media.Schema(description = "none (default), daily, weekly or monthly")
+    private String repeat;
+
+    @io.swagger.v3.oas.annotations.media.Schema(description = "Every N days, weeks or months (default 1)")
+    private Integer repeatInterval;
+
+    @io.swagger.v3.oas.annotations.media.Schema(description = "Weekly: MON,FRI (default the event's weekday)")
+    private String repeatDays;
+
+    @io.swagger.v3.oas.annotations.media.Schema(description = "Monthly: date (the 15th, default) or weekday (the first Friday)")
+    private String repeatMonthlyBy;
+
+    @io.swagger.v3.oas.annotations.media.Schema(description = "Last day, yyyy-MM-dd. Leave empty with repeatCount for no end")
+    private String repeatUntil;
+
+    @io.swagger.v3.oas.annotations.media.Schema(description = "Number of occurrences, including the first")
+    private Integer repeatCount;
+
+    public com.masjidapp.events.RepeatRequest repeatRequest() {
+        return new com.masjidapp.events.RepeatRequest(repeat, repeatInterval, repeatDays, repeatMonthlyBy,
+                repeatUntil, repeatCount);
+    }
 }
-
-

@@ -1,5 +1,16 @@
 package com.masjidapp.controller.campaign;
 
+import java.util.List;
+import java.time.Instant;
+import com.masjidapp.exception.MARequestException;
+import com.masjidapp.entity.Donation;
+import io.swagger.v3.oas.annotations.Parameter;
+import org.springframework.web.bind.annotation.RequestParam;
+import com.masjidapp.tenant.CurrentMasjid;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -47,16 +58,74 @@ public class CampaignController {
     private final CampaignDonationQueryService campaignDonationQueryService;
     private final CampaignRepository campaignRepository;
     private final DonationRepository donationRepository;
+    private final CurrentMasjid currentMasjid;
 
     @GetMapping("stats")
-    @Operation(summary = "Get campaign dashboard stats")
+    @Operation(summary = "Get campaign dashboard stats",
+            description = "Months are calendar months in the masjid's own time zone. Donation counts stand in for donors, "
+                    + "since a donor who gives twice can't be told apart from two donors.")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getCampaignStats() {
+        ZoneId zone = currentMasjid.zone();
+        LocalDate firstOfMonth = LocalDate.now(zone).withDayOfMonth(1);
+        Instant thisMonth = firstOfMonth.atStartOfDay(zone).toInstant();
+        Instant nextMonth = firstOfMonth.plusMonths(1).atStartOfDay(zone).toInstant();
+        Instant lastMonth = firstOfMonth.minusMonths(1).atStartOfDay(zone).toInstant();
+        List<CampaignStatus> live = List.of(CampaignStatus.active, CampaignStatus.paused);
+
         Map<String, Object> stats = new HashMap<>();
-        stats.put("activeCampaigns", campaignRepository.countByStatus(CampaignStatus.active));
+        long liveCampaigns = campaignRepository.countByStatus(CampaignStatus.active) + campaignRepository.countByStatus(CampaignStatus.paused);
+        stats.put("activeCampaigns", liveCampaigns);
+        stats.put("liveCampaigns", liveCampaigns);
+        stats.put("endingThisMonth", campaignRepository.countEndingBetween(live, firstOfMonth, firstOfMonth.plusMonths(1)));
         stats.put("totalDonors", donationRepository.countAllCompleted());
-        stats.put("raisedThisMonth", donationRepository.sumCompletedThisMonth());
+        stats.put("donationCount", donationRepository.countAllCompleted());
         stats.put("totalRaised", donationRepository.sumAllCompleted());
+        stats.put("raisedThisMonth", donationRepository.sumCompletedBetween(thisMonth, nextMonth));
+        stats.put("raisedLastMonth", donationRepository.sumCompletedBetween(lastMonth, thisMonth));
+        stats.put("donorsThisMonth", donationRepository.countCompletedBetween(thisMonth, nextMonth));
+        stats.put("donorsLastMonth", donationRepository.countCompletedBetween(lastMonth, thisMonth));
         return ResponseEntity.ok(ApiResponse.success(stats));
+    }
+
+    @GetMapping("counts")
+    @Operation(summary = "Campaign counts for the filter tabs", description = "all, active (incl. paused), draft, completed, ended (closed early).")
+    public ResponseEntity<ApiResponse<Map<String, Long>>> getCampaignCounts(@RequestParam(required = false) String search) {
+        return ResponseEntity.ok(ApiResponse.success(campaignService.countAdminCampaigns(search)));
+    }
+
+    @GetMapping("donations/report")
+    @Operation(summary = "Donations report rows",
+            description = "Successful donations completed between from and to (inclusive days, masjid time), oldest first. "
+                    + "Anonymous donors are always shown as Anonymous; includeNames=false hides every name.")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getDonationsReport(
+            @RequestParam LocalDate from,
+            @RequestParam LocalDate to,
+            @RequestParam(required = false) UUID campaignId,
+            @RequestParam(defaultValue = "true") boolean includeNames) {
+        if (to.isBefore(from)) {
+            throw new MARequestException("The end date can't be before the start date.");
+        }
+        if (from.plusYears(5).isBefore(to)) {
+            throw new MARequestException("Pick five years or less.");
+        }
+        ZoneId zone = currentMasjid.zone();
+        Instant start = from.atStartOfDay(zone).toInstant();
+        Instant end = to.plusDays(1).atStartOfDay(zone).toInstant();
+        List<Donation> rows = campaignId == null
+                ? donationRepository.findCompletedBetween(start, end)
+                : donationRepository.findCompletedBetweenForCampaign(campaignId, start, end);
+        List<DonationDto> content = rows.stream().map(d -> {
+            DonationDto dto = DonationDto.toPublicDto(d);
+            if (!includeNames && !d.isAnonymous()) dto.setDonorName(null);
+            return dto;
+        }).toList();
+        BigDecimal total = rows.stream().map(Donation::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        Map<String, Object> data = new HashMap<>();
+        data.put("content", content);
+        data.put("count", content.size());
+        data.put("total", total);
+        data.put("timeZone", zone.getId());
+        return ResponseEntity.ok(ApiResponse.success(data));
     }
 
     @GetMapping
@@ -65,8 +134,11 @@ public class CampaignController {
             description = "Returns a paginated list of all campaigns for administration."
     )
     public ResponseEntity<ApiResponse<Map<String, Object>>> getAllCampaigns(
+            @Parameter(description = "active (incl. paused), draft, completed or ended; all when left out")
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String search,
             @ParameterObject @PageableDefault(page = 0, size = 5) Pageable pageable) {
-        Page<CampaignDto> pageResult = campaignService.getAllCampaigns(pageable);
+        Page<CampaignDto> pageResult = campaignService.getAdminCampaigns(status, search, pageable);
         Map<String, Object> data = new HashMap<>();
         data.put("content", pageResult.getContent());
         data.put("pagination", buildPagination(pageResult));
@@ -132,8 +204,10 @@ public class CampaignController {
     )
     public ResponseEntity<ApiResponse<Map<String, Object>>> getCampaignDonationSummary(
             @PathVariable("id") UUID id,
+            @Parameter(description = "Find named donors by name; anonymous donors never match")
+            @RequestParam(required = false) String search,
             @ParameterObject @PageableDefault(page = 0, size = 10) Pageable pageable) {
-        Page<DonationDto> pageResult = campaignDonationQueryService.getCampaignDonationSummary(id, pageable);
+        Page<DonationDto> pageResult = campaignDonationQueryService.getCampaignDonationSummary(id, search, pageable);
         Map<String, Object> data = new HashMap<>();
         data.put("content", pageResult.getContent());
         data.put("pagination", buildPagination(pageResult));

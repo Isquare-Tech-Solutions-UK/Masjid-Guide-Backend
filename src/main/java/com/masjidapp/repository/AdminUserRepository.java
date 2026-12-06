@@ -24,6 +24,8 @@ public interface AdminUserRepository extends JpaRepository<AdminUser, UUID> {
      */
     Optional<AdminUser> findByUsername(String username);
 
+    Optional<AdminUser> findByPendingEmailTokenHash(String pendingEmailTokenHash);
+
     /**
      * Check if email exists
      */

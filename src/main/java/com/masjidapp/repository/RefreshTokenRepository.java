@@ -45,4 +45,14 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID
     @Query("SELECT COUNT(rt) FROM RefreshToken rt WHERE rt.adminUser.id = :userId AND rt.revoked = false AND rt.expiresAt > :now")
     long countActiveTokensByUserId(@Param("userId") UUID userId, @Param("now") LocalDateTime now);
 
+
+    /** Signs an admin out of one masjid (removed from it). */
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("UPDATE RefreshToken rt SET rt.revoked = true, rt.revokedAt = :now WHERE rt.adminUser.id = :userId AND rt.masjidId = :masjidId AND rt.revoked = false")
+    int revokeForMasjid(@Param("userId") UUID userId, @Param("masjidId") UUID masjidId, @Param("now") LocalDateTime now);
+
+    /** Signs an admin out everywhere except the session they are using. */
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("UPDATE RefreshToken rt SET rt.revoked = true, rt.revokedAt = :now WHERE rt.adminUser.id = :userId AND rt.revoked = false AND rt.token <> :keep")
+    int revokeOthers(@Param("userId") UUID userId, @Param("keep") String keep, @Param("now") LocalDateTime now);
 }

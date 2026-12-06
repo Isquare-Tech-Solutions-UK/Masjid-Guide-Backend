@@ -1,0 +1,12 @@
+package com.masjidapp.push;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.util.Optional;
+import java.util.UUID;
+
+public interface DeviceRepository extends JpaRepository<Device, UUID> {
+
+    /** The current masjid's install with this id. */
+    Optional<Device> findByInstallationId(String installationId);
+}

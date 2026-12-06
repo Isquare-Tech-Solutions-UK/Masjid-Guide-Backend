@@ -1,8 +1,10 @@
 name: PR check
 
-# Builds every pull request so a change that does not compile, or a broken
-# Dockerfile, is caught before it is merged and released.
-# There are no tests in src/test yet; switch `package` to `verify` once there are.
+# Builds and tests every pull request so a change that does not compile, fails
+# a test, or breaks the Dockerfile is caught before it is merged and released.
+#
+# The integration tests need a real Postgres (they check row-level security),
+# reached as a NON-superuser role, because superusers skip RLS.
 
 on:
   pull_request:
@@ -17,6 +19,22 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DB_URL: jdbc:postgresql://localhost:5432/masjid_app_test
+      TEST_DB_USERNAME: app
+      TEST_DB_PASSWORD: app
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -28,8 +46,15 @@ jobs:
           distribution: "temurin"
           cache: maven
 
-      - name: Build
-        run: mvn -B -DskipTests package
+      - name: Create the test database and its non-superuser role
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -c "CREATE ROLE app LOGIN PASSWORD 'app'"
+          psql -h localhost -U postgres -c "CREATE DATABASE masjid_app_test OWNER app"
+
+      - name: Build and test
+        run: mvn -B verify
 
   # Builds the release image (without pushing) so a broken Dockerfile is caught
   # on the PR rather than when someone runs release.yml.

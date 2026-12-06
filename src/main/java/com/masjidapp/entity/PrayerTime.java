@@ -1,5 +1,6 @@
 package com.masjidapp.entity;
 
+import org.hibernate.annotations.TenantId;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -34,7 +35,13 @@ public class PrayerTime {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(nullable = false, unique = true)
+    /** Owning masjid. Set by Hibernate from the current tenant on insert and
+     *  added to every query, so one masjid never sees another's rows. */
+    @TenantId
+    @Column(name = "masjid_id", nullable = false, updatable = false)
+    private UUID masjidId;
+
+    @Column(nullable = false)
     private LocalDate date;
 
     @Column(name = "hijri_date", length = 50)
@@ -65,6 +72,10 @@ public class PrayerTime {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "jumuah_times", columnDefinition = "jsonb")
     private JsonNode jumuahTimes;
+
+    /** Full name of the admin who last saved this day; null for days saved before it was recorded. */
+    @Column(name = "updated_by_name", length = 100)
+    private String updatedByName;
 
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

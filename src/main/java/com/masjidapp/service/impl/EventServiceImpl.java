@@ -1,5 +1,8 @@
 package com.masjidapp.service.impl;
 
+import com.masjidapp.entity.Channel;
+import com.masjidapp.entity.ChannelFlags;
+
 import com.masjidapp.dto.request.CreateEventRequest;
 import com.masjidapp.dto.request.UpdateEventRequest;
 import com.masjidapp.dto.response.EventResponse;
@@ -10,6 +13,7 @@ import com.masjidapp.exception.ResourceNotFoundException;
 import com.masjidapp.repository.EventRepository;
 import com.masjidapp.service.AuditLogService;
 import com.masjidapp.service.EventService;
+import com.masjidapp.push.PushTopic;
 import com.masjidapp.service.FcmService;
 import com.masjidapp.service.S3Service;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +28,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
@@ -43,6 +48,9 @@ public class EventServiceImpl implements EventService {
     private final S3Service s3Service;
     private final AuditLogService auditLogService;
     private final FcmService fcmService;
+    private final com.masjidapp.events.EventSeriesService eventSeriesService;
+    private final com.masjidapp.tenant.CurrentMasjid currentMasjid;
+    private final com.masjidapp.events.EventTypeService eventTypeService;
 
     @Override
     @Transactional
@@ -54,6 +62,10 @@ public class EventServiceImpl implements EventService {
         LocalDateTime eventEndDate = StringUtils.hasText(request.getEndDate()) ? parseDate(request.getEndDate()) : null;
         validateEndDate(eventDate, eventEndDate);
         EventStatus status = resolveStatus(request.getStatus());
+        com.masjidapp.events.RepeatRequest repeat = request.repeatRequest();
+        if (repeat.repeats()) {
+            repeat.toSeries(eventDate.toLocalDate()); // check the rule before uploading anything
+        }
 
         // Upload images, then make sure they are removed again if the event is
         // not actually persisted (save or commit failure), so no file is orphaned.
@@ -71,8 +83,11 @@ public class EventServiceImpl implements EventService {
                 .images(imageUrls)
                 .description(request.getDescription())
                 .venue(request.getVenue())
+                .eventType(eventTypeService.resolve(request.getType()))
                 .status(status)
                 .createdBy(createdBy)
+                .channels(ChannelFlags.everywhere().with(
+                        request.getShowOnApp(), request.getShowOnWebsite(), request.getShowOnTv()))
                 .build();
 
         if (status == EventStatus.published) {
@@ -80,6 +95,12 @@ public class EventServiceImpl implements EventService {
         }
 
         Event saved = eventRepository.save(event);
+        if (repeat.repeats()) {
+            eventSeriesService.start(saved, repeat, LocalDate.now(currentMasjid.zone()));
+        }
+        if (saved.getStatus() == EventStatus.published) {
+            sendPublished(saved, false);
+        }
 
         log.info("Event created successfully. id={}, title={}, status={}",
                 saved.getId(), saved.getTitle(), saved.getStatus());
@@ -117,31 +138,23 @@ public class EventServiceImpl implements EventService {
 
         // 2. Snapshot old state for audit log
         Event oldSnapshot = snapshotEvent(event);
+        LocalDateTime originalDate = event.getDate();
+        boolean wasPublished = event.getStatus() == EventStatus.published;
 
         // 3. Apply partial field updates (only non-null / non-blank values)
-        if (StringUtils.hasText(request.getTitle())) {
-            event.setTitle(request.getTitle());
-        }
-        if (StringUtils.hasText(request.getSpeaker())) {
-            event.setSpeaker(request.getSpeaker());
-        }
+        applyDetails(event, request);
         if (StringUtils.hasText(request.getDate())) {
-            event.setDate(parseDate(request.getDate()));
+            LocalDateTime newDate = parseDate(request.getDate());
+            if (!newDate.equals(event.getDate())) {
+                event.setReminderSentAt(null); // remind again for the new time
+            }
+            event.setDate(newDate);
         }
         // null = leave unchanged, empty = clear
         if (request.getEndDate() != null) {
             event.setEndDate(StringUtils.hasText(request.getEndDate()) ? parseDate(request.getEndDate()) : null);
         }
         validateEndDate(event.getDate(), event.getEndDate());
-        if (StringUtils.hasText(request.getLink())) {
-            event.setLink(request.getLink());
-        }
-        if (StringUtils.hasText(request.getDescription())) {
-            event.setDescription(request.getDescription());
-        }
-        if (StringUtils.hasText(request.getVenue())) {
-            event.setVenue(request.getVenue());
-        }
 
         // 4. Validate and apply status change
         if (StringUtils.hasText(request.getStatus())) {
@@ -167,33 +180,48 @@ public class EventServiceImpl implements EventService {
         // 5. Handle image replacement (upload new → save → delete old only on commit).
         // Old images must survive any failure, because a rolled-back event still
         // points at them; new uploads are removed again if the change is not committed.
+        // Occurrences of a repeating event share image files, so an old image is
+        // deleted only once no event shows it any more.
         boolean hasNewImages = newImages != null && !newImages.isEmpty();
+        List<String> uploadedUrls = List.of();
+        List<String> replacedImages = List.of();
         if (hasNewImages) {
-            List<String> uploadedUrls = s3Service.uploadEventImages(newImages);
+            uploadedUrls = s3Service.uploadEventImages(newImages);
             if (uploadedUrls.isEmpty()) {
                 // Only empty parts were sent: treat as "image unchanged".
                 log.debug("No non-empty images uploaded; keeping existing images. eventId={}", eventId);
             } else {
-                List<String> oldImages = event.getImages() == null
-                        ? List.of()
-                        : List.copyOf(event.getImages());
-                runAfterTransaction(
-                        () -> deleteImagesQuietly(oldImages, "replaced on event update " + eventId),
-                        () -> deleteImagesQuietly(uploadedUrls, "rollback of event update " + eventId));
-                event.setImages(uploadedUrls);
-                log.info("Uploaded {} new image(s) for eventId={}; {} old image(s) will be deleted after commit",
-                        uploadedUrls.size(), eventId, oldImages.size());
+                List<String> uploaded = uploadedUrls;
+                replacedImages = event.getImages() == null ? List.of() : List.copyOf(event.getImages());
+                runAfterTransaction(null,
+                        () -> deleteImagesQuietly(uploaded, "rollback of event update " + eventId));
+                event.setImages(new java.util.ArrayList<>(uploadedUrls));
+                log.info("Uploaded {} new image(s) for eventId={}", uploadedUrls.size(), eventId);
             }
         }
 
-        // 6. Save the updated event
+        // 6. Save the updated event, and the later occurrences when asked
         Event saved = eventRepository.save(event);
         log.info("Event updated successfully. id={}, status={}", saved.getId(), saved.getStatus());
+        if (request.isApplyToFollowing() && saved.getSeries() != null) {
+            applyToFollowing(saved, originalDate, request, uploadedUrls);
+        }
+        if (!replacedImages.isEmpty()) {
+            eventRepository.flush();
+            List<String> unused = replacedImages.stream().filter(url -> !eventRepository.isImageInUse(url)).toList();
+            runAfterTransaction(
+                    () -> deleteImagesQuietly(unused, "replaced on event update " + eventId), null);
+        }
 
         // 7. Record audit trail
         auditLogService.logEventUpdate(updatedBy, oldSnapshot, saved, ipAddress, userAgent);
 
-        return EventResponse.fromEntity(saved);
+        // 8. Tell people: always when it is first published, on request when a live event changes
+        if (saved.getStatus() == EventStatus.published && (!wasPublished || request.isNotifyMembers())) {
+            sendPublished(saved, wasPublished);
+        }
+
+        return EventResponse.forAdmin(saved);
     }
 
     /**
@@ -234,7 +262,7 @@ public class EventServiceImpl implements EventService {
         List<Event> filtered = allEvents.stream()
                 // status / upcoming / past
                 .filter(event -> {
-                    if (statusFilter != null && event.getStatus() != statusFilter) {
+                    if (statusFilter != null && effectiveStatus(event, now) != statusFilter) {
                         return false;
                     }
                     if (Boolean.TRUE.equals(upcoming)) {
@@ -253,15 +281,7 @@ public class EventServiceImpl implements EventService {
                     return true;
                 })
                 // search title or description
-                .filter(event -> {
-                    if (StringUtils.hasText(search)) {
-                        String term = search.toLowerCase();
-                        boolean matchesTitle = event.getTitle() != null && event.getTitle().toLowerCase().contains(term);
-                        boolean matchesDesc = event.getDescription() != null && event.getDescription().toLowerCase().contains(term);
-                        return matchesTitle || matchesDesc;
-                    }
-                    return true;
-                })
+                .filter(event -> matchesSearch(event, search))
                 // sort by event date DESC
                 .sorted(Comparator.comparing(Event::getDate, Comparator.nullsLast(Comparator.reverseOrder())))
                 .collect(Collectors.toList());
@@ -278,7 +298,7 @@ public class EventServiceImpl implements EventService {
             content = List.of();
         } else {
             content = filtered.subList(fromIndex, toIndex).stream()
-                    .map(EventResponse::fromEntity)
+                    .map(EventResponse::forAdmin)
                     .collect(Collectors.toList());
         }
 
@@ -295,6 +315,8 @@ public class EventServiceImpl implements EventService {
             Boolean past,
             LocalDateTime startDate,
             LocalDateTime endDate,
+            Channel channel,
+            boolean includeCancelled,
             Pageable pageable) {
 
         log.debug("Fetching member events - upcoming={}, past={}, startDate={}, endDate={}, page={}, size={}",
@@ -304,8 +326,10 @@ public class EventServiceImpl implements EventService {
         LocalDateTime now = LocalDateTime.now();
 
         List<Event> filtered = allEvents.stream()
-                // only published events (exclude drafts and others)
-                .filter(event -> event.getStatus() == EventStatus.published)
+                // published events, and on request ones cancelled after publishing
+                .filter(event -> event.getStatus() == EventStatus.published
+                        || (includeCancelled && event.getStatus() == EventStatus.cancelled && event.getPublishedAt() != null))
+                .filter(event -> event.getChannels().shownOn(channel))
                 // upcoming / past
                 .filter(event -> {
                     if (Boolean.TRUE.equals(upcoming)) {
@@ -323,8 +347,14 @@ public class EventServiceImpl implements EventService {
                     }
                     return true;
                 })
-                // sort by createdAt DESC
-                .sorted(Comparator.comparing(Event::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
+                // Upcoming: soonest first, so the next event leads (a repeating event's
+                // occurrences share their creation time). Past: latest first.
+                // Otherwise newest created first, as before.
+                .sorted(Boolean.TRUE.equals(upcoming)
+                        ? Comparator.comparing(Event::getDate)
+                        : Boolean.TRUE.equals(past)
+                        ? Comparator.comparing(Event::getDate).reversed()
+                        : Comparator.comparing(Event::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
                 .collect(Collectors.toList());
 
         int total = filtered.size();
@@ -362,6 +392,14 @@ public class EventServiceImpl implements EventService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public EventResponse getAdminEventById(UUID eventId) {
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new ResourceNotFoundException("Event not found with id: " + eventId));
+        return EventResponse.forAdmin(event);
+    }
+
+    @Override
     @Transactional
     public int notifyEvent(UUID eventId) {
         log.debug("Sending push notification for event. id={}", eventId);
@@ -381,7 +419,7 @@ public class EventServiceImpl implements EventService {
         data.put("type", "event");
         data.put("id", event.getId().toString());
 
-        fcmService.sendToTopic("events", event.getTitle(), body, data);
+        fcmService.sendToTopic(PushTopic.EVENTS.forCurrentMasjid(), event.getTitle(), body, data);
 
         event.setNotificationSent(true);
         event.setNotificationSentAt(LocalDateTime.now());
@@ -402,6 +440,141 @@ public class EventServiceImpl implements EventService {
      * @param onCommit   run if the transaction committed (may be null)
      * @param onRollback run if it rolled back or ended in an unknown state (may be null)
      */
+    @Override
+    @Transactional
+    public EventResponse cancelEvent(UUID eventId, String reason, boolean notify, boolean andFollowing,
+                                     AdminUser cancelledBy, String ipAddress, String userAgent) {
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new ResourceNotFoundException("Event not found with id: " + eventId));
+        if (event.getStatus() == EventStatus.cancelled) {
+            throw new IllegalArgumentException("This event is already cancelled");
+        }
+        LocalDateTime now = LocalDateTime.now(currentMasjid.zone());
+        LocalDateTime end = event.getEndDate() != null ? event.getEndDate() : event.getDate();
+        if (event.getStatus() == EventStatus.completed || end.isBefore(now)) {
+            throw new IllegalArgumentException("This event has already happened");
+        }
+        String why = StringUtils.hasText(reason) ? reason.trim() : null;
+        if (why != null && why.length() > 500) {
+            throw new IllegalArgumentException("Reason must be at most 500 characters");
+        }
+
+        List<Event> cancelled = new java.util.ArrayList<>();
+        cancelled.add(event);
+        if (andFollowing && event.getSeries() != null) {
+            eventRepository.findBySeriesIdAndDateAfterOrderByDateAsc(event.getSeries().getId(), event.getDate())
+                    .stream()
+                    .filter(e -> e.getStatus() != EventStatus.cancelled && e.getStatus() != EventStatus.completed)
+                    .forEach(cancelled::add);
+            eventSeriesService.endBefore(event.getSeries(), event.getDate().toLocalDate().plusDays(1));
+        }
+        boolean wasPublished = event.getStatus() == EventStatus.published;
+        Event oldSnapshot = snapshotEvent(event);
+        LocalDateTime cancelledAt = LocalDateTime.now();
+        String cancelledByName = cancelledBy != null ? cancelledBy.getFullName() : null;
+        for (Event e : cancelled) {
+            e.setStatus(EventStatus.cancelled);
+            e.setCancelledAt(cancelledAt);
+            e.setCancelReason(why);
+            e.setCancelledByName(cancelledByName);
+        }
+        eventRepository.saveAll(cancelled);
+        auditLogService.logEventUpdate(cancelledBy, oldSnapshot, event, ipAddress, userAgent);
+        log.info("Event cancelled. id={}, occurrences={}, notify={}", eventId, cancelled.size(), notify);
+
+        // Members only heard of published events, so only those get a push.
+        if (notify && wasPublished && event.getChannels().isApp()) {
+            sendCancellation(event, why, cancelled.size() > 1);
+        }
+        return EventResponse.forAdmin(event);
+    }
+
+    private void sendCancellation(Event event, String reason, boolean andFollowing) {
+        java.time.format.DateTimeFormatter day = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.UK);
+        java.time.format.DateTimeFormatter time = java.time.format.DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.UK);
+        String when = andFollowing
+                ? "From " + day.format(event.getDate()) + ", every session is cancelled."
+                : day.format(event.getDate()) + " at " + time.format(event.getDate()).toLowerCase(java.util.Locale.UK)
+                        + " is cancelled.";
+        String body = reason == null ? when : when + " " + reason;
+        Map<String, String> data = new HashMap<>();
+        data.put("type", "event_cancelled");
+        data.put("id", event.getId().toString());
+        try {
+            fcmService.sendToTopic(PushTopic.EVENTS.forCurrentMasjid(), "Cancelled: " + event.getTitle(), body, data);
+            event.setNotificationSent(true);
+            event.setNotificationSentAt(LocalDateTime.now());
+            eventRepository.save(event);
+        } catch (Exception e) {
+            // The cancellation stands even if the push fails.
+            log.error("Cancellation push failed. eventId={}, error={}", event.getId(), e.getMessage(), e);
+        }
+    }
+
+    /** Title, speaker, link, description, venue and channels: the parts every occurrence shares. */
+    private void applyDetails(Event event, UpdateEventRequest request) {
+        if (StringUtils.hasText(request.getTitle())) {
+            event.setTitle(request.getTitle());
+        }
+        if (StringUtils.hasText(request.getSpeaker())) {
+            event.setSpeaker(request.getSpeaker());
+        }
+        if (StringUtils.hasText(request.getLink())) {
+            event.setLink(request.getLink());
+        }
+        if (StringUtils.hasText(request.getDescription())) {
+            event.setDescription(request.getDescription());
+        }
+        if (StringUtils.hasText(request.getVenue())) {
+            event.setVenue(request.getVenue());
+        }
+        if (request.getType() != null) {
+            event.setEventType(eventTypeService.resolve(request.getType()));
+        }
+        event.setChannels(event.getChannels().with(
+                request.getShowOnApp(), request.getShowOnWebsite(), request.getShowOnTv()));
+    }
+
+    /**
+     * Copies an occurrence's change to every later occurrence of its series. A new
+     * time or length moves each to the same time on its own day; the day is kept.
+     */
+    private void applyToFollowing(Event edited, LocalDateTime originalDate, UpdateEventRequest request,
+                                  List<String> uploadedUrls) {
+        boolean timeChanged = StringUtils.hasText(request.getDate()) || request.getEndDate() != null;
+        java.time.Duration length = edited.getEndDate() == null ? null
+                : java.time.Duration.between(edited.getDate(), edited.getEndDate());
+        EventStatus requested = StringUtils.hasText(request.getStatus()) ? resolveStatus(request.getStatus()) : null;
+        List<Event> later = eventRepository.findBySeriesIdAndDateAfterOrderByDateAsc(
+                edited.getSeries().getId(), originalDate);
+        for (Event occurrence : later) {
+            if (occurrence.getId().equals(edited.getId())) {
+                continue;
+            }
+            applyDetails(occurrence, request);
+            if (requested != null && !(occurrence.getStatus() == EventStatus.published && requested == EventStatus.draft)) {
+                if (requested == EventStatus.published && occurrence.getStatus() != EventStatus.published) {
+                    occurrence.setPublishedAt(LocalDateTime.now());
+                }
+                occurrence.setStatus(requested);
+            }
+            if (!uploadedUrls.isEmpty()) {
+                occurrence.setImages(new java.util.ArrayList<>(uploadedUrls));
+            }
+            if (timeChanged) {
+                LocalDateTime moved = occurrence.getDate().toLocalDate().atTime(edited.getDate().toLocalTime());
+                if (!moved.equals(occurrence.getDate())) {
+                    occurrence.setReminderSentAt(null);
+                }
+                occurrence.setDate(moved);
+                occurrence.setEndDate(length == null ? null : occurrence.getDate().plus(length));
+            }
+        }
+        eventRepository.saveAll(later);
+        log.info("Applied event change to {} later occurrence(s). eventId={}, seriesId={}",
+                later.size(), edited.getId(), edited.getSeries().getId());
+    }
+
     private void runAfterTransaction(Runnable onCommit, Runnable onRollback) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             // Not expected (callers are @Transactional), but never leave files
@@ -489,6 +662,7 @@ public class EventServiceImpl implements EventService {
                 .description(event.getDescription())
                 .venue(event.getVenue())
                 .status(event.getStatus())
+                .channels(event.getChannels())
                 .createdBy(event.getCreatedBy())
                 .publishedAt(event.getPublishedAt())
                 .createdAt(event.getCreatedAt())
@@ -498,7 +672,7 @@ public class EventServiceImpl implements EventService {
 
     @Override
     @Transactional
-    public void deleteEvent(UUID eventId, AdminUser deletedBy) {
+    public void deleteEvent(UUID eventId, AdminUser deletedBy, boolean andFollowing) {
         log.debug("Deleting event. id={}, deletedBy={}", eventId, deletedBy.getEmail());
         Event event = eventRepository.findById(eventId)
                 .orElseThrow(() -> new com.masjidapp.exception.EventNotFoundException("Event not found with id: " + eventId));
@@ -508,7 +682,20 @@ public class EventServiceImpl implements EventService {
         event.setDeletedAt(LocalDateTime.now());
         event.setDeletedBy(deletedBy);
         eventRepository.save(event);
-        
+
+        if (andFollowing && event.getSeries() != null) {
+            List<Event> later = eventRepository.findBySeriesIdAndDateAfterOrderByDateAsc(
+                    event.getSeries().getId(), event.getDate());
+            for (Event occurrence : later) {
+                occurrence.setDeleted(true);
+                occurrence.setDeletedAt(event.getDeletedAt());
+                occurrence.setDeletedBy(deletedBy);
+            }
+            eventRepository.saveAll(later);
+            eventSeriesService.endBefore(event.getSeries(), event.getDate().toLocalDate());
+            log.info("Deleted {} later occurrence(s) and ended series {}", later.size(), event.getSeries().getId());
+        }
+
         log.info("Event soft-deleted successfully. id={}", eventId);
     }
 
@@ -538,7 +725,77 @@ public class EventServiceImpl implements EventService {
         auditLogService.logEventUpdate(updatedBy, oldSnapshot, saved, ipAddress, userAgent);
         log.info("Event status changed successfully. id={}, status={}", eventId, saved.getStatus());
 
-        return EventResponse.fromEntity(saved);
+        if (requestedStatus == EventStatus.published && currentStatus != EventStatus.published) {
+            sendPublished(saved, false);
+        }
+        return EventResponse.forAdmin(saved);
+    }
+
+    /**
+     * One push to everyone with the app: "New event: …" when an event is first
+     * published, "Event updated: …" when a live one changes and the admin asked
+     * to tell people. Only for events shown in the app; a failed push never
+     * undoes the save.
+     */
+    private void sendPublished(Event event, boolean updated) {
+        if (event.getChannels() != null && !event.getChannels().isApp()) {
+            return;
+        }
+        String when = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", java.util.Locale.UK).format(event.getDate());
+        String body = StringUtils.hasText(event.getVenue()) ? when + " · " + event.getVenue() : when;
+        Map<String, String> data = new HashMap<>();
+        data.put("type", "event");
+        data.put("id", event.getId().toString());
+        try {
+            fcmService.sendToTopic(PushTopic.EVENTS.forCurrentMasjid(),
+                    (updated ? "Event updated: " : "New event: ") + event.getTitle(), body, data);
+            event.setNotificationSent(true);
+            event.setNotificationSentAt(LocalDateTime.now());
+            eventRepository.save(event);
+        } catch (Exception e) {
+            log.error("Event push failed. eventId={}, error={}", event.getId(), e.getMessage(), e);
+        }
+    }
+
+    /** What the admin list shows: a published event that has ended reads as completed. */
+    static EventStatus effectiveStatus(Event event, LocalDateTime now) {
+        if (event.getStatus() == EventStatus.published) {
+            LocalDateTime end = event.getEndDate() != null ? event.getEndDate() : event.getDate();
+            if (end != null && end.isBefore(now)) {
+                return EventStatus.completed;
+            }
+        }
+        return event.getStatus();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, Long> countAdminEvents(String search) {
+        LocalDateTime now = LocalDateTime.now();
+        Map<String, Long> counts = new java.util.LinkedHashMap<>();
+        counts.put("all", 0L);
+        for (EventStatus s : EventStatus.values()) {
+            counts.put(s.name(), 0L);
+        }
+        for (Event event : eventRepository.findAll()) {
+            if (!matchesSearch(event, search)) {
+                continue;
+            }
+            counts.merge("all", 1L, Long::sum);
+            counts.merge(effectiveStatus(event, now).name(), 1L, Long::sum);
+        }
+        return counts;
+    }
+
+    private static boolean matchesSearch(Event event, String search) {
+        if (!StringUtils.hasText(search)) {
+            return true;
+        }
+        String term = search.toLowerCase();
+        return (event.getTitle() != null && event.getTitle().toLowerCase().contains(term))
+                || (event.getDescription() != null && event.getDescription().toLowerCase().contains(term))
+                || (event.getSpeaker() != null && event.getSpeaker().toLowerCase().contains(term))
+                || (event.getVenue() != null && event.getVenue().toLowerCase().contains(term));
     }
 }
 

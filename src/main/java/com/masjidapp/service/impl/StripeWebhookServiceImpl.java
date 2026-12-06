@@ -1,6 +1,7 @@
 package com.masjidapp.service.impl;
 
 import com.masjidapp.repository.SettingsRepository;
+import com.masjidapp.tenant.TenantContext;
 import com.masjidapp.service.DonationService;
 import com.stripe.exception.StripeException;
 import com.stripe.model.BalanceTransaction;
@@ -22,6 +23,8 @@ public class StripeWebhookServiceImpl {
 
     private final DonationService donationService;
     private final SettingsRepository settingsRepository;
+    private final com.masjidapp.repository.DonationRepository donationRepository;
+    private final com.masjidapp.adminnotifications.AdminNotificationService adminNotifications;
 
     private static final String DONATION_ID = "donationId";
 
@@ -56,6 +59,7 @@ public class StripeWebhookServiceImpl {
         if (donationId != null) {
             log.info("Payment failed — donationId={}", donationId);
             donationService.updateDonationStatus(donationId);
+            noteFailed(donationId);
         }
     }
 
@@ -73,10 +77,25 @@ public class StripeWebhookServiceImpl {
         }
     }
 
+    /** One notification per failed donation, however many times the card is retried. */
+    private void noteFailed(String donationId) {
+        try {
+            donationRepository.findById(java.util.UUID.fromString(donationId)).ifPresent(d -> {
+                String campaign = d.getCampaign() != null ? d.getCampaign().getTitle() : "a campaign";
+                adminNotifications.recordOnce(com.masjidapp.adminnotifications.AdminNotificationService.DONATION_FAILED,
+                        "A donation didn’t go through",
+                        "£" + d.getAmount().setScale(2, RoundingMode.HALF_UP).toPlainString() + " to " + campaign
+                                + " was declined by the donor’s bank. Nothing was taken, and they can try again.",
+                        d.getId());
+            });
+        } catch (RuntimeException e) {
+            log.warn("Could not note failed donation {}: {}", donationId, e.getMessage());
+        }
+    }
+
     private void fetchAndStoreActualFee(PaymentIntent paymentIntent, String donationId) {
         try {
-            String secretKey = settingsRepository.findAll().stream()
-                    .findFirst()
+            String secretKey = settingsRepository.findByMasjidId(TenantContext.requireMasjidId())
                     .map(s -> s.getStripeSecretKey())
                     .orElse(null);
 

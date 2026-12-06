@@ -11,6 +11,10 @@ import java.util.UUID;
 
 public interface CampaignService {
     Page<CampaignDto> getAllCampaigns(Pageable pageable);
+    /** Admin list. {@code filter}: active (incl. paused), draft, completed, ended (cancelled early), or null for all. */
+    Page<CampaignDto> getAdminCampaigns(String filter, String search, Pageable pageable);
+    /** Counts for the admin filter tabs: all, active, draft, completed, ended. */
+    java.util.Map<String, Long> countAdminCampaigns(String search);
     CampaignDto getCampaignById(UUID id);
     CampaignDto createCampaign(CampaignCreateRequest request);
     CampaignDto updateCampaign(UUID id, CampaignUpdateRequest request);

@@ -67,6 +67,31 @@ public class EventResponse {
     @JsonProperty("updatedAt")
     private LocalDateTime updatedAt;
 
+    private Boolean showOnApp;
+
+    private Boolean showOnWebsite;
+
+    private Boolean showOnTv;
+
+    /** When it was cancelled; null unless status is cancelled. */
+    private LocalDateTime cancelledAt;
+
+    private String cancelReason;
+
+    /** How the event repeats; null for a one-off event. */
+    private com.masjidapp.events.RepeatResponse repeat;
+
+    /** The event's type, e.g. "Talk"; null when none was picked. */
+    private String type;
+
+    /** Admin views only: who created it. */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private String createdByName;
+
+    /** Admin views only: who cancelled it. */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private String cancelledByName;
+
     /**
      * Convert Event entity to EventResponse DTO.
      */
@@ -88,7 +113,22 @@ public class EventResponse {
                 .publishedAt(event.getPublishedAt())
                 .createdAt(event.getCreatedAt())
                 .updatedAt(event.getUpdatedAt())
+                .showOnApp(event.getChannels() == null || event.getChannels().isApp())
+                .showOnWebsite(event.getChannels() == null || event.getChannels().isWebsite())
+                .showOnTv(event.getChannels() == null || event.getChannels().isTv())
+                .cancelledAt(event.getCancelledAt())
+                .cancelReason(event.getCancelReason())
+                .repeat(com.masjidapp.events.RepeatResponse.of(event.getSeries()))
+                .type(event.getEventType())
                 .build();
+    }
+
+    /** As {@link #fromEntity}, plus the admin names members never see. */
+    public static EventResponse forAdmin(Event event) {
+        EventResponse response = fromEntity(event);
+        response.setCreatedByName(event.getCreatedBy() != null ? event.getCreatedBy().getFullName() : null);
+        response.setCancelledByName(event.getCancelledByName());
+        return response;
     }
 }
 
