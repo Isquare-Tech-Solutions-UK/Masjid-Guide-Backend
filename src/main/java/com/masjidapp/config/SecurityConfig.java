@@ -74,7 +74,7 @@ public class SecurityConfig {
                         // Webhook endpoints - authenticated by Stripe signature (see StripeWebhookController), not JWT
                         .requestMatchers("/webhooks/**").permitAll()
 
-                        // Product site: book a demo (see PublicDemoController)
+                        // Product site: book a demo and local business interest (PublicDemoController, PublicLocalBusinessController)
                         .requestMatchers("/public/**").permitAll()
 
                         // Public links opened from a QR code (see AppLinkController)
