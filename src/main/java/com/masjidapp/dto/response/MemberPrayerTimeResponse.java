@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.masjidapp.entity.PrayerTime;
+import com.masjidapp.util.HijriDates;
 
 import java.time.DayOfWeek;
 import lombok.AllArgsConstructor;
@@ -61,6 +62,10 @@ public class MemberPrayerTimeResponse {
         boolean isFriday = prayerTime.getDate().getDayOfWeek() == DayOfWeek.FRIDAY;
 
         String rawHijri = prayerTime.getHijriDate();
+        if (rawHijri == null || rawHijri.isBlank()) {
+            // Optional in the timetable; the app and the TV need one for every day.
+            rawHijri = HijriDates.format(prayerTime.getDate());
+        }
         String hijriDateVal = rawHijri;
         String hijriDayVal = rawHijri;
 
