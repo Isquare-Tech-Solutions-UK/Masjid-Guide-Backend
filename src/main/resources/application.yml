@@ -128,6 +128,8 @@ app:
   demo:
     notify-email: ${APP_DEMO_NOTIFY_EMAIL:}
     zone: Europe/London
+    # A 20-minute call (Figma 01.13), so the times are 20 minutes apart.
+    minutes: 20
   s3:
     # Retained only so pre-migration image URLs stored in the DB can still be
     # recognized and deleted; these are not used for new uploads.
