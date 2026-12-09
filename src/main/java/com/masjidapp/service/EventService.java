@@ -53,6 +53,18 @@ public interface EventService {
      * - Returns all events (no admin filtering).
      * - Supports status, upcoming/past, and date range filters.
      */
+    default Page<EventResponse> getAdminEvents(
+            String status,
+            Boolean upcoming,
+            Boolean past,
+            LocalDateTime startDate,
+            LocalDateTime endDate,
+            String search,
+            Pageable pageable) {
+        return getAdminEvents(status, upcoming, past, startDate, endDate, search, false, pageable);
+    }
+
+    /** As above; with {@code collapseSeries} a repeating event is listed once, by its next matching occurrence. */
     Page<EventResponse> getAdminEvents(
             String status,
             Boolean upcoming,
@@ -60,6 +72,7 @@ public interface EventService {
             LocalDateTime startDate,
             LocalDateTime endDate,
             String search,
+            boolean collapseSeries,
             Pageable pageable);
 
     /**
@@ -73,7 +86,12 @@ public interface EventService {
     EventResponse getAdminEventById(UUID eventId);
 
     /** How many events the admin list has for each status (published ones that ended count as completed), and in all. */
-    java.util.Map<String, Long> countAdminEvents(String search);
+    default java.util.Map<String, Long> countAdminEvents(String search) {
+        return countAdminEvents(search, false);
+    }
+
+    /** As above; with {@code collapseSeries} a repeating event counts once in "all" and once in each status its occurrences hold. */
+    java.util.Map<String, Long> countAdminEvents(String search, boolean collapseSeries);
 
     /**
      * Get published events for members (API key protected).

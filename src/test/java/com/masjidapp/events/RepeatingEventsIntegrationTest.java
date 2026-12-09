@@ -114,6 +114,40 @@ class RepeatingEventsIntegrationTest {
     }
 
     @Test
+    void adminsCanListAndCountARepeatingEventOnce() throws Exception {
+        JsonNode created = createWeekly("Tafsir class", 10, null);
+        List<Event> all = occurrences(created);
+        mvc.perform(admin(post("/admin/events/" + all.get(0).getId() + "/cancel"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"notifyMembers\":false}"))
+                .andExpect(status().isOk());
+
+        JsonNode list = objectMapper.readTree(mvc.perform(admin(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .get("/admin/events")).param("collapseSeries", "true").param("size", "50"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).at("/data");
+        assertThat(list.at("/content").size()).isEqualTo(1);
+        assertThat(list.at("/content/0/id").asText()).isEqualTo(all.get(1).getId().toString());
+
+        // The cancelled filter still finds the one that was called off.
+        JsonNode cancelled = objectMapper.readTree(mvc.perform(admin(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .get("/admin/events")).param("collapseSeries", "true").param("status", "cancelled"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).at("/data/content");
+        assertThat(cancelled.size()).isEqualTo(1);
+        assertThat(cancelled.at("/0/id").asText()).isEqualTo(all.get(0).getId().toString());
+
+        JsonNode counts = objectMapper.readTree(mvc.perform(admin(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .get("/admin/events/counts")).param("collapseSeries", "true"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).at("/data");
+        assertThat(counts.at("/all").asLong()).isEqualTo(1);
+        assertThat(counts.at("/cancelled").asLong()).isEqualTo(1);
+
+        // Without the flag, every occurrence is listed as before.
+        JsonNode every = objectMapper.readTree(mvc.perform(admin(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .get("/admin/events")).param("size", "50"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).at("/data/pagination/totalElements");
+        assertThat(every.asInt()).isEqualTo(all.size());
+    }
+
+    @Test
     void anEndlessSeriesIsMadeSixMonthsAheadAndTheJobKeepsItThere() throws Exception {
         JsonNode created = createWeekly("Youth club", null, null);
         List<Event> made = occurrences(created);

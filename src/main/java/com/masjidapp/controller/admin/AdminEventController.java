@@ -138,8 +138,9 @@ public class AdminEventController {
         @Operation(summary = "Count Events (Admin)", description = "How many events each status filter holds, for the list's filter tabs. A published event that has ended counts as completed.")
         @GetMapping("/counts")
         public ResponseEntity<ApiResponse<Map<String, Long>>> countEvents(
-                        @Parameter(description = "Same search as the list") @RequestParam(required = false) String search) {
-                return ResponseEntity.ok(ApiResponse.success(eventService.countAdminEvents(search)));
+                        @Parameter(description = "Same search as the list") @RequestParam(required = false) String search,
+                        @Parameter(description = "Count a repeating event once in each status its occurrences hold, as the list does with collapseSeries") @RequestParam(defaultValue = "false") boolean collapseSeries) {
+                return ResponseEntity.ok(ApiResponse.success(eventService.countAdminEvents(search, collapseSeries)));
         }
 
         /**
@@ -159,6 +160,7 @@ public class AdminEventController {
                         @Parameter(description = "Start date range (ISO-8601)") @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startDate,
                         @Parameter(description = "End date range (ISO-8601)") @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endDate,
                         @Parameter(description = "Search title or description") @RequestParam(required = false) String search,
+                        @Parameter(description = "List a repeating event once, by its next occurrence that matches the filters") @RequestParam(defaultValue = "false") boolean collapseSeries,
                         @Parameter(description = "Page number (0-indexed)", example = "0") @RequestParam(defaultValue = "0") int page,
                         @Parameter(description = "Page size", example = "20") @RequestParam(defaultValue = "20") int size) {
 
@@ -167,7 +169,7 @@ public class AdminEventController {
 
                 Pageable pageable = PageRequest.of(page, size, Sort.by("date").descending());
                 Page<EventResponse> pageResult = eventService.getAdminEvents(
-                                status, upcoming, past, startDate, endDate, search, pageable);
+                                status, upcoming, past, startDate, endDate, search, collapseSeries, pageable);
 
                 Map<String, Object> data = new HashMap<>();
                 data.put("content", pageResult.getContent());
