@@ -239,6 +239,7 @@ public class EventServiceImpl implements EventService {
             LocalDateTime startDate,
             LocalDateTime endDate,
             String search,
+            boolean collapseSeries,
             Pageable pageable) {
 
         log.debug("Fetching all events - status={}, upcoming={}, past={}, startDate={}, endDate={}, search={}, page={}, size={}",
@@ -288,6 +289,12 @@ public class EventServiceImpl implements EventService {
                 // sort by event date DESC
                 .sorted(Comparator.comparing(Event::getDate, Comparator.nullsLast(Comparator.reverseOrder())))
                 .collect(Collectors.toList());
+        if (collapseSeries) {
+            // Placed by the occurrence shown (the next one), not the series' last.
+            filtered = collapseSeries(filtered, now).stream()
+                    .sorted(Comparator.comparing(Event::getDate, Comparator.nullsLast(Comparator.reverseOrder())))
+                    .collect(Collectors.toList());
+        }
 
         int total = filtered.size();
         int pageNumber = pageable.getPageNumber();
@@ -812,19 +819,27 @@ public class EventServiceImpl implements EventService {
 
     @Override
     @Transactional(readOnly = true)
-    public Map<String, Long> countAdminEvents(String search) {
+    public Map<String, Long> countAdminEvents(String search, boolean collapseSeries) {
         LocalDateTime now = LocalDateTime.now();
         Map<String, Long> counts = new java.util.LinkedHashMap<>();
         counts.put("all", 0L);
         for (EventStatus s : EventStatus.values()) {
             counts.put(s.name(), 0L);
         }
+        // With collapseSeries, a series is counted once per bucket: its id and the bucket.
+        Set<String> counted = new HashSet<>();
         for (Event event : eventRepository.findAll()) {
             if (!matchesSearch(event, search)) {
                 continue;
             }
-            counts.merge("all", 1L, Long::sum);
-            counts.merge(effectiveStatus(event, now).name(), 1L, Long::sum);
+            String status = effectiveStatus(event, now).name();
+            UUID series = collapseSeries && event.getSeries() != null ? event.getSeries().getId() : null;
+            if (series == null || counted.add(series + "/all")) {
+                counts.merge("all", 1L, Long::sum);
+            }
+            if (series == null || counted.add(series + "/" + status)) {
+                counts.merge(status, 1L, Long::sum);
+            }
         }
         return counts;
     }
