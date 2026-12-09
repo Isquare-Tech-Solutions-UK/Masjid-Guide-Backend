@@ -96,6 +96,24 @@ class RepeatingEventsIntegrationTest {
     }
 
     @Test
+    void membersCanListARepeatingEventOnceByItsNextOccurrence() throws Exception {
+        JsonNode created = createWeekly("Quran circle", 10, null);
+        List<Event> all = occurrences(created);
+        // The first one is called off, so the next one stands for the series.
+        mvc.perform(admin(post("/admin/events/" + all.get(0).getId() + "/cancel"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"notifyMembers\":false}"))
+                .andExpect(status().isOk());
+
+        JsonNode list = objectMapper.readTree(mvc.perform(member(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .get("/member/events")).param("collapseSeries", "true").param("size", "50"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).at("/data");
+        assertThat(list.at("/content").size()).isEqualTo(1);
+        assertThat(list.at("/content/0/id").asText()).isEqualTo(all.get(1).getId().toString());
+        assertThat(list.at("/content/0/repeat/seriesId").asText()).isEqualTo(created.at("/repeat/seriesId").asText());
+        assertThat(list.at("/pagination/totalElements").asInt()).isEqualTo(1);
+    }
+
+    @Test
     void anEndlessSeriesIsMadeSixMonthsAheadAndTheJobKeepsItThere() throws Exception {
         JsonNode created = createWeekly("Youth club", null, null);
         List<Event> made = occurrences(created);

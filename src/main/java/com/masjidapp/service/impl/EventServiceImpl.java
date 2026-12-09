@@ -32,10 +32,13 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -317,6 +320,7 @@ public class EventServiceImpl implements EventService {
             LocalDateTime endDate,
             Channel channel,
             boolean includeCancelled,
+            boolean collapseSeries,
             Pageable pageable) {
 
         log.debug("Fetching member events - upcoming={}, past={}, startDate={}, endDate={}, page={}, size={}",
@@ -356,6 +360,9 @@ public class EventServiceImpl implements EventService {
                         ? Comparator.comparing(Event::getDate).reversed()
                         : Comparator.comparing(Event::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
                 .collect(Collectors.toList());
+        if (collapseSeries) {
+            filtered = collapseSeries(filtered, now);
+        }
 
         int total = filtered.size();
         int pageNumber = pageable.getPageNumber();
@@ -374,6 +381,41 @@ public class EventServiceImpl implements EventService {
         }
 
         return new PageImpl<>(content, pageable, total);
+    }
+
+    /**
+     * Keeps one occurrence of each repeating event, where its first occurrence stood in
+     * {@code events}: the next one not yet over and not cancelled, else the next one not yet
+     * over, else the last one. One-off events stay as they are.
+     */
+    static List<Event> collapseSeries(List<Event> events, LocalDateTime now) {
+        Map<UUID, List<Event>> bySeries = new HashMap<>();
+        for (Event event : events) {
+            if (event.getSeries() != null) {
+                bySeries.computeIfAbsent(event.getSeries().getId(), id -> new ArrayList<>()).add(event);
+            }
+        }
+        Set<UUID> placed = new HashSet<>();
+        List<Event> collapsed = new ArrayList<>();
+        for (Event event : events) {
+            if (event.getSeries() == null) {
+                collapsed.add(event);
+            } else if (placed.add(event.getSeries().getId())) {
+                collapsed.add(representative(bySeries.get(event.getSeries().getId()), now));
+            }
+        }
+        return collapsed;
+    }
+
+    private static Event representative(List<Event> occurrences, LocalDateTime now) {
+        Comparator<Event> byDate = Comparator.comparing(Event::getDate);
+        java.util.function.Predicate<Event> notOver = e -> !(e.getEndDate() != null ? e.getEndDate() : e.getDate()).isBefore(now);
+        return occurrences.stream()
+                .filter(notOver)
+                .filter(e -> e.getStatus() != EventStatus.cancelled)
+                .min(byDate)
+                .or(() -> occurrences.stream().filter(notOver).min(byDate))
+                .orElseGet(() -> occurrences.stream().max(byDate).orElseThrow());
     }
 
     @Override

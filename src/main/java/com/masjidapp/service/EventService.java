@@ -95,6 +95,22 @@ public interface EventService {
      * that were published and then cancelled. Upcoming events come soonest first,
      * past events latest first.
      */
+    default Page<EventResponse> getMemberEvents(
+            Boolean upcoming,
+            Boolean past,
+            LocalDateTime startDate,
+            LocalDateTime endDate,
+            com.masjidapp.entity.Channel channel,
+            boolean includeCancelled,
+            Pageable pageable) {
+        return getMemberEvents(upcoming, past, startDate, endDate, channel, includeCancelled, false, pageable);
+    }
+
+    /**
+     * As above. With {@code collapseSeries}, a repeating event is listed once instead of once
+     * per occurrence: by its next occurrence that is still to come, or its last one when all
+     * have passed. One-off events are listed as usual.
+     */
     Page<EventResponse> getMemberEvents(
             Boolean upcoming,
             Boolean past,
@@ -102,6 +118,7 @@ public interface EventService {
             LocalDateTime endDate,
             com.masjidapp.entity.Channel channel,
             boolean includeCancelled,
+            boolean collapseSeries,
             Pageable pageable);
 
     /**
