@@ -70,6 +70,8 @@ public class MemberEventController {
             @RequestParam(required = false) String channel,
             @Parameter(description = "List events cancelled after they were published (status cancelled, with cancelReason). Default true; false leaves them out")
             @RequestParam(defaultValue = "true") boolean includeCancelled,
+            @Parameter(description = "List a repeating event once, by its next occurrence (or its last once all have passed), instead of once per occurrence. Default false")
+            @RequestParam(defaultValue = "false") boolean collapseSeries,
             @Parameter(description = "Page number (0-indexed)", example = "0")
             @RequestParam(defaultValue = "0") int page,
             @Parameter(description = "Page size", example = "20")
@@ -89,7 +91,7 @@ public class MemberEventController {
 
         Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
         Page<EventResponse> pageResult = eventService.getMemberEvents(
-                upcoming, past, startDate, endDate, com.masjidapp.entity.Channel.parse(channel), includeCancelled, pageable);
+                upcoming, past, startDate, endDate, com.masjidapp.entity.Channel.parse(channel), includeCancelled, collapseSeries, pageable);
 
         Map<String, Object> data = new HashMap<>();
         data.put("content", pageResult.getContent());
