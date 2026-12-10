@@ -73,8 +73,3 @@ the stack's `INFISICAL_ENV` / `INFISICAL_PATH`, set:
   `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `FIREBASE_SERVICE_ACCOUNT_JSON`, `SPRING_MAIL_*`
 
 Create the stack's MinIO bucket (`masjid-uat` / `masjid-prod`) with anonymous download.
-
-## Legacy 1.0 routes
-
-`deploy/proxy/nginx/conf.d/90-legacy-*.conf` keep `dev.` and `abubakar.masjidguide.com` on the
-old 1.0 stacks. Delete each file in the same change that removes its stack.
