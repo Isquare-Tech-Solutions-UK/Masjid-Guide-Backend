@@ -1,6 +1,6 @@
 # Portainer stacks: masjid-guide-uat and masjid-guide-prod, both from this file (Git: this repo,
 # path deploy/app/docker-compose.yml). The environment comes from each stack's env vars (uat.env.example / prod.env.example).
-# Reuses the shared stacks: masjid-guide-proxy (nginx, network masjid-platform),
+# Reuses the shared stacks: masjid-guide-proxy-v2 (nginx, network masjid-platform),
 # masjid-guide-storage (shared-minio) and masjid-guide-secrets (Infisical), both on shared-infra.
 #
 # Backend secrets (SPRING_DATASOURCE_*, JWT_SECRET, MEMBER_API_KEY, MINIO_ACCESS_KEY/SECRET_KEY,
