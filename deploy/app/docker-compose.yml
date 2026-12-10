@@ -1,0 +1,128 @@
+# Portainer stacks: masjid-guide-uat and masjid-guide-prod, both from this file (Git: this repo,
+# path deploy/app/docker-compose.yml). The environment comes from each stack's env vars (uat.env.example / prod.env.example).
+# Reuses the shared stacks: masjid-guide-proxy (nginx, network masjid-platform),
+# masjid-guide-storage (shared-minio) and masjid-guide-secrets (Infisical), both on shared-infra.
+#
+# Backend secrets (SPRING_DATASOURCE_*, JWT_SECRET, MEMBER_API_KEY, MINIO_ACCESS_KEY/SECRET_KEY,
+# ENCRYPTION_MASTER_KEY, FIREBASE_SERVICE_ACCOUNT_JSON, SPRING_MAIL_*) come from Infisical
+# at INFISICAL_ENV / INFISICAL_PATH. SPRING_DATASOURCE_URL there must be
+# jdbc:postgresql://masjid-${STACK_NAME}-db:5432/masjid_app with user "masjidguide".
+
+services:
+  backend:
+    image: ghcr.io/isquare-tech-solutions-uk/masjidguide-backend:${BACKEND_TAG}
+    container_name: masjid-${STACK_NAME}-backend
+    restart: unless-stopped
+    mem_limit: 768m
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES}
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=70
+      INFISICAL_URL: http://infisical-backend:8080
+      INFISICAL_PROJECT_ID: ${INFISICAL_PROJECT_ID}
+      INFISICAL_ENV: ${INFISICAL_ENV}
+      INFISICAL_PATH: ${INFISICAL_PATH}
+      INFISICAL_CLIENT_ID: ${INFISICAL_CLIENT_ID}
+      INFISICAL_CLIENT_SECRET: ${INFISICAL_CLIENT_SECRET}
+      SPRING_JPA_HIBERNATE_DDL_AUTO: validate
+      SERVER_PORT: "8080"
+      # Multi-tenancy: {slug}.BASE_DOMAIN is a masjid.
+      APP_TENANCY_BASE_DOMAIN: ${BASE_DOMAIN}
+      APP_WEBSITE_DOMAIN: ${BASE_DOMAIN}
+      APP_WEBSITE_URL: https://${BASE_DOMAIN}
+      APP_CONSOLE_URL: https://admin.${BASE_DOMAIN}
+      APP_PUBLIC_API_URL: https://api.${BASE_DOMAIN}/api/v1
+      FRONTEND_URL: https://admin.${BASE_DOMAIN}
+      CORS_ALLOWED_ORIGINS: https://admin.${BASE_DOMAIN},https://${BASE_DOMAIN},https://www.${BASE_DOMAIN},https://*.${BASE_DOMAIN}
+      APP_SCHEDULER_ENABLED: "true"
+      MINIO_ENDPOINT: http://shared-minio:9000
+      MINIO_SECURE: "false"
+      MINIO_BUCKET: ${MINIO_BUCKET}
+      MINIO_PUBLIC_URL: https://s3.masjidguide.com/${MINIO_BUCKET}
+      LOG_LEVEL_ROOT: INFO
+      LOG_LEVEL_APP: INFO
+      LOG_LEVEL_SECURITY: WARN
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [tenant, shared-infra, masjid-platform]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/api/v1/actuator/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 90s
+    logging: &logging
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  admin:
+    image: ghcr.io/isquare-tech-solutions-uk/masjidguide-frontend:${ADMIN_TAG}
+    container_name: masjid-${STACK_NAME}-admin
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      NODE_ENV: production
+      BACKEND_API_URL: http://masjid-${STACK_NAME}-backend:8080
+    networks: [masjid-platform]
+    logging: *logging
+
+  pages:
+    image: ghcr.io/isquare-tech-solutions-uk/masjidguide-pages:${PAGES_TAG}
+    container_name: masjid-${STACK_NAME}-pages
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      BACKEND_API_URL: http://masjid-${STACK_NAME}-backend:8080/api/v1
+      MEMBER_API_KEY: ${MEMBER_API_KEY}
+      MASJID_BASE_DOMAIN: ${BASE_DOMAIN}
+    networks: [masjid-platform]
+    logging: *logging
+
+  branding:
+    image: ghcr.io/isquare-tech-solutions-uk/masjidguide-branding:${BRANDING_TAG}
+    container_name: masjid-${STACK_NAME}-branding
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      BACKEND_API_URL: http://masjid-${STACK_NAME}-backend:8080/api/v1
+    networks: [masjid-platform]
+    logging: *logging
+
+  db:
+    image: postgres:15-alpine
+    container_name: masjid-${STACK_NAME}-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: masjid_app
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD}
+    # First start only (empty volume): the app's own non-superuser role, so
+    # row-level security applies to it. Superusers skip RLS.
+    configs:
+      - source: db-init
+        target: /docker-entrypoint-initdb.d/10-app-role.sql
+    volumes: [db-data:/var/lib/postgresql/data]
+    networks: [tenant]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d masjid_app"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging: *logging
+
+configs:
+  db-init:
+    content: |
+      CREATE ROLE masjidguide LOGIN PASSWORD '${DB_APP_PASSWORD}' NOSUPERUSER NOBYPASSRLS;
+      ALTER DATABASE masjid_app OWNER TO masjidguide;
+      ALTER SCHEMA public OWNER TO masjidguide;
+
+networks:
+  tenant:
+  shared-infra:
+    external: true
+  masjid-platform:
+    external: true
+
+volumes:
+  db-data:
