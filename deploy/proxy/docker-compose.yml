@@ -1,0 +1,83 @@
+# Portainer stack: masjid-guide-proxy (Git: this repo, path deploy/proxy/docker-compose.yml,
+# with "Relative path volumes" on, so ./nginx is this folder's nginx/ directory).
+#
+# The front door for every *.masjidguide.com host. isquare-nginx owns ports 80/443 and passes
+# masjidguide traffic here untouched (TLS passthrough on 443, plain proxy on 80), by container
+# name: keep container_name masjidguide-nginx.
+#
+# Certificates: the certbot service keeps one wildcard certificate (masjidguide.com,
+# *.masjidguide.com, *.uat.masjidguide.com) valid with Cloudflare DNS-01 challenges. It checks
+# twice a day and renews 30 days before expiry; nginx reloads every 6 hours to pick it up.
+#
+# Stack environment variables (Portainer > stack > Environment variables):
+#   CLOUDFLARE_API_TOKEN  Cloudflare token, "Edit zone DNS" on masjidguide.com only
+#   CERT_EMAIL            Let's Encrypt account email (expiry notices, account recovery)
+#
+# Change routes: edit nginx/conf.d in Git, merge, then "Pull and redeploy" in Portainer.
+
+services:
+  nginx:
+    image: nginx:1.31.3-alpine
+    container_name: masjidguide-nginx
+    restart: unless-stopped
+    # Reload every 6 hours so a renewed certificate is served without a restart.
+    command: ["/bin/sh", "-c", "(while sleep 6h; do nginx -t -q && nginx -s reload; done) & exec nginx -g 'daemon off;'"]
+    volumes:
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./nginx/snippets:/etc/nginx/snippets:ro
+      - letsencrypt:/etc/letsencrypt:ro
+    depends_on:
+      certbot:
+        condition: service_healthy
+    networks: [masjid-platform, shared-infra]
+    logging: &logging
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  certbot:
+    image: certbot/dns-cloudflare:v5.11.0
+    container_name: masjidguide-certbot
+    restart: unless-stopped
+    environment:
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN}
+      CERT_EMAIL: ${CERT_EMAIL}
+      CERT_NAME: masjidguide-wildcard
+      # Space-separated. Adding a name here expands the certificate on the next run.
+      CERT_DOMAINS: masjidguide.com *.masjidguide.com *.uat.masjidguide.com
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        umask 077
+        printf 'dns_cloudflare_api_token = %s\n' "$$CLOUDFLARE_API_TOKEN" > /tmp/cloudflare.ini
+        set -f; args=""; for d in $$CERT_DOMAINS; do args="$$args -d $$d"; done; set +f
+        trap 'exit 0' TERM INT
+        while :; do
+          certbot certonly --non-interactive --agree-tos --email "$$CERT_EMAIL" \
+            --keep-until-expiring --expand --key-type ecdsa \
+            --dns-cloudflare --dns-cloudflare-credentials /tmp/cloudflare.ini \
+            --dns-cloudflare-propagation-seconds 30 \
+            --cert-name "$$CERT_NAME" $$args \
+            || echo "certbot failed; retrying in 12h. The current certificate stays in use."
+          sleep 12h & wait $$!
+        done
+    volumes:
+      - letsencrypt:/etc/letsencrypt
+    healthcheck:
+      # Healthy once a certificate exists, so nginx (which needs it) starts after the first issue.
+      test: ["CMD", "test", "-s", "/etc/letsencrypt/live/masjidguide-wildcard/fullchain.pem"]
+      interval: 15s
+      timeout: 5s
+      retries: 40
+      start_period: 30s
+    logging: *logging
+
+volumes:
+  letsencrypt:
+    name: masjidguide-letsencrypt
+
+networks:
+  masjid-platform:
+    external: true
+  shared-infra:
+    external: true
