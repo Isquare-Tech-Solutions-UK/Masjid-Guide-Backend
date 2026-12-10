@@ -64,12 +64,22 @@ Check it: Portainer > Containers > `masjidguide-certbot` > Logs.
 ## First start of an app stack
 
 The database starts empty. Its first start creates the app's own role `masjidguide` (not a
-superuser, so Postgres row-level security applies) with `DB_APP_PASSWORD`. In Infisical, at
-the stack's `INFISICAL_ENV` / `INFISICAL_PATH`, set:
+superuser, so Postgres row-level security applies) with `DB_APP_PASSWORD`.
+
+Each stack has its own Infisical project, so neither can read the other's secrets:
+`masjidguide-uat` (environment `uat`) and `masjidguide-prod` (environment `prod`), path `/`.
+Each has a machine identity of the same name with the Viewer role on its project only; its
+client ID and a client secret go in the stack's `INFISICAL_CLIENT_ID` / `INFISICAL_CLIENT_SECRET`.
+In the project, set:
 
 - `SPRING_DATASOURCE_URL=jdbc:postgresql://masjid-<STACK_NAME>-db:5432/masjid_app`
 - `SPRING_DATASOURCE_USERNAME=masjidguide`, `SPRING_DATASOURCE_PASSWORD=<DB_APP_PASSWORD>`
 - `JWT_SECRET`, `MEMBER_API_KEY` (same value as the stack's), `ENCRYPTION_MASTER_KEY`,
   `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `FIREBASE_SERVICE_ACCOUNT_JSON`, `SPRING_MAIL_*`
+- `APP_BOOTSTRAP_STAFF_EMAIL`, `APP_BOOTSTRAP_STAFF_PASSWORD`: the first iSquare staff login,
+  created on first start if missing
+
+Secrets from Infisical override the stack's own environment, so don't put `MINIO_BUCKET`,
+`FRONTEND_URL` or other per-stack settings there.
 
 Create the stack's MinIO bucket (`masjid-uat` / `masjid-prod`) with anonymous download.
