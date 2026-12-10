@@ -1,14 +1,58 @@
 # Portainer stacks: masjid-guide-uat and masjid-guide-prod, both from this file (Git: this repo,
-# path deploy/app/docker-compose.yml). The environment comes from each stack's env vars (uat.env.example / prod.env.example).
-# Reuses the shared stacks: masjid-guide-proxy (nginx, network masjid-platform),
+# path deploy/app/docker-compose.yml). The stack's env vars hold only settings and the Infisical
+# machine identity (uat.env.example / prod.env.example); every secret lives in Infisical.
+# Reuses the shared stacks: masjid-guide-proxy-v2 (nginx, network masjid-platform),
 # masjid-guide-storage (shared-minio) and masjid-guide-secrets (Infisical), both on shared-infra.
 #
 # Backend secrets (SPRING_DATASOURCE_*, JWT_SECRET, MEMBER_API_KEY, MINIO_ACCESS_KEY/SECRET_KEY,
 # ENCRYPTION_MASTER_KEY, FIREBASE_SERVICE_ACCOUNT_JSON, SPRING_MAIL_*) come from Infisical
 # at INFISICAL_ENV / INFISICAL_PATH. SPRING_DATASOURCE_URL there must be
 # jdbc:postgresql://masjid-${STACK_NAME}-db:5432/masjid_app with user "masjidguide".
+# The database and pages read the few secrets they need from files that the one-shot
+# "secrets" service writes from Infisical on every deploy (DB_ROOT_PASSWORD,
+# SPRING_DATASOURCE_PASSWORD, MEMBER_API_KEY). Each gets its own volume with only its files.
+
+x-infisical: &infisical
+  INFISICAL_URL: http://infisical-backend:8080
+  INFISICAL_PROJECT_ID: ${INFISICAL_PROJECT_ID}
+  INFISICAL_ENV: ${INFISICAL_ENV}
+  INFISICAL_PATH: ${INFISICAL_PATH}
+  INFISICAL_CLIENT_ID: ${INFISICAL_CLIENT_ID}
+  INFISICAL_CLIENT_SECRET: ${INFISICAL_CLIENT_SECRET}
 
 services:
+  # Runs once per deploy, then exits. Uses the backend image for its Infisical CLI.
+  secrets:
+    image: ghcr.io/isquare-tech-solutions-uk/masjidguide-backend:${BACKEND_TAG}
+    container_name: masjid-${STACK_NAME}-secrets
+    restart: "no"
+    user: "0"
+    environment:
+      <<: *infisical
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        export HOME=/tmp
+        T=$$(infisical login --method=universal-auth --client-id="$$INFISICAL_CLIENT_ID" \
+          --client-secret="$$INFISICAL_CLIENT_SECRET" --domain="$$INFISICAL_URL" --silent --plain)
+        get() {
+          v=$$(infisical secrets get "$$1" --plain --silent --token="$$T" --domain="$$INFISICAL_URL" \
+            --projectId="$$INFISICAL_PROJECT_ID" --env="$$INFISICAL_ENV" --path="$${INFISICAL_PATH:-/}")
+          if [ -z "$$v" ] || [ "$$v" = "*not found*" ]; then echo "secrets: $$1 is missing in Infisical" >&2; exit 1; fi
+          printf '%s' "$$v" > "$$2.tmp" && chmod 0444 "$$2.tmp" && mv "$$2.tmp" "$$2"
+        }
+        get DB_ROOT_PASSWORD /run/db/root_password
+        get SPRING_DATASOURCE_PASSWORD /run/db/app_password
+        get MEMBER_API_KEY /run/pages/member_api_key
+        echo "secrets: written"
+    volumes:
+      - db-secrets:/run/db
+      - pages-secrets:/run/pages
+    networks: [shared-infra]
+    logging: &logging
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
   backend:
     image: ghcr.io/isquare-tech-solutions-uk/masjidguide-backend:${BACKEND_TAG}
     container_name: masjid-${STACK_NAME}-backend
@@ -17,12 +61,7 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES}
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=70
-      INFISICAL_URL: http://infisical-backend:8080
-      INFISICAL_PROJECT_ID: ${INFISICAL_PROJECT_ID}
-      INFISICAL_ENV: ${INFISICAL_ENV}
-      INFISICAL_PATH: ${INFISICAL_PATH}
-      INFISICAL_CLIENT_ID: ${INFISICAL_CLIENT_ID}
-      INFISICAL_CLIENT_SECRET: ${INFISICAL_CLIENT_SECRET}
+      <<: *infisical
       SPRING_JPA_HIBERNATE_DDL_AUTO: validate
       SERVER_PORT: "8080"
       # Multi-tenancy: {slug}.BASE_DOMAIN is a masjid.
@@ -51,9 +90,7 @@ services:
       timeout: 10s
       retries: 3
       start_period: 90s
-    logging: &logging
-      driver: json-file
-      options: { max-size: "10m", max-file: "3" }
+    logging: *logging
 
   admin:
     image: ghcr.io/isquare-tech-solutions-uk/masjidguide-frontend:${ADMIN_TAG}
@@ -73,8 +110,14 @@ services:
     mem_limit: 256m
     environment:
       BACKEND_API_URL: http://masjid-${STACK_NAME}-backend:8080/api/v1
-      MEMBER_API_KEY: ${MEMBER_API_KEY}
       MASJID_BASE_DOMAIN: ${BASE_DOMAIN}
+    # MEMBER_API_KEY comes from the file the secrets service writes.
+    entrypoint: ["/bin/sh", "-c", "export MEMBER_API_KEY=\"$$(cat /run/secrets-pages/member_api_key)\" && exec node server.js"]
+    volumes:
+      - pages-secrets:/run/secrets-pages:ro
+    depends_on:
+      secrets:
+        condition: service_completed_successfully
     networks: [masjid-platform]
     logging: *logging
 
@@ -95,13 +138,18 @@ services:
     environment:
       POSTGRES_DB: masjid_app
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD}
+      POSTGRES_PASSWORD_FILE: /run/secrets-db/root_password
     # First start only (empty volume): the app's own non-superuser role, so
     # row-level security applies to it. Superusers skip RLS.
     configs:
       - source: db-init
-        target: /docker-entrypoint-initdb.d/10-app-role.sql
-    volumes: [db-data:/var/lib/postgresql/data]
+        target: /docker-entrypoint-initdb.d/10-app-role.sh
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - db-secrets:/run/secrets-db:ro
+    depends_on:
+      secrets:
+        condition: service_completed_successfully
     networks: [tenant]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d masjid_app"]
@@ -113,9 +161,14 @@ services:
 configs:
   db-init:
     content: |
-      CREATE ROLE masjidguide LOGIN PASSWORD '${DB_APP_PASSWORD}' NOSUPERUSER NOBYPASSRLS;
+      #!/bin/sh
+      set -e
+      psql -v ON_ERROR_STOP=1 -v pw="$$(cat /run/secrets-db/app_password)" \
+        --username "$$POSTGRES_USER" --dbname "$$POSTGRES_DB" <<'SQL'
+      CREATE ROLE masjidguide LOGIN PASSWORD :'pw' NOSUPERUSER NOBYPASSRLS;
       ALTER DATABASE masjid_app OWNER TO masjidguide;
       ALTER SCHEMA public OWNER TO masjidguide;
+      SQL
 
 networks:
   tenant:
@@ -126,3 +179,5 @@ networks:
 
 volumes:
   db-data:
+  db-secrets:
+  pages-secrets:

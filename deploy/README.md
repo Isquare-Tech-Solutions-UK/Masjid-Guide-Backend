@@ -64,12 +64,20 @@ Check it: Portainer > Containers > `masjidguide-certbot` > Logs.
 ## First start of an app stack
 
 The database starts empty. Its first start creates the app's own role `masjidguide` (not a
-superuser, so Postgres row-level security applies) with `DB_APP_PASSWORD`. In Infisical, at
+superuser, so Postgres row-level security applies) with `SPRING_DATASOURCE_PASSWORD`.
+
+Every secret lives in Infisical. The stack's own variables hold only settings and the
+identity's client ID and secret. On each deploy the one-shot `secrets` service copies the three
+values the database and pages need (`DB_ROOT_PASSWORD`, `SPRING_DATASOURCE_PASSWORD`,
+`MEMBER_API_KEY`) into private volumes; the backend reads Infisical itself. The two database
+passwords are only applied when the database is first created: changing them later in Infisical
+also needs `ALTER ROLE` in the database. In Infisical, at
 the stack's `INFISICAL_ENV` / `INFISICAL_PATH`, set:
 
 - `SPRING_DATASOURCE_URL=jdbc:postgresql://masjid-<STACK_NAME>-db:5432/masjid_app`
-- `SPRING_DATASOURCE_USERNAME=masjidguide`, `SPRING_DATASOURCE_PASSWORD=<DB_APP_PASSWORD>`
-- `JWT_SECRET`, `MEMBER_API_KEY` (same value as the stack's), `ENCRYPTION_MASTER_KEY`,
+- `SPRING_DATASOURCE_USERNAME=masjidguide`, `SPRING_DATASOURCE_PASSWORD`
+- `DB_ROOT_PASSWORD`: the `postgres` superuser, used only by the database container
+- `JWT_SECRET`, `MEMBER_API_KEY`, `ENCRYPTION_MASTER_KEY`,
   `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `FIREBASE_SERVICE_ACCOUNT_JSON`, `SPRING_MAIL_*`
 
 Create the stack's MinIO bucket (`masjid-uat` / `masjid-prod`) with anonymous download.
