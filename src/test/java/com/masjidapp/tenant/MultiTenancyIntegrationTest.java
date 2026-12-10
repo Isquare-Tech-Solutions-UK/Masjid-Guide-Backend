@@ -201,8 +201,13 @@ class MultiTenancyIntegrationTest {
 
     @Test
     void dueScheduledAnnouncementsAreSentPerMasjid() {
-        LocalDateTime now = LocalDateTime.now();
-        Announcement due = announcement(masjidA, "Due", AnnouncementStatus.scheduled, now.minusHours(2));
+        // The job reads the clock in each masjid's own zone (Europe/London by
+        // default), so the test does too: on a Mac in another zone, "two hours
+        // ago" would otherwise still be in the future. The title is unique, so an
+        // announcement left behind by an earlier run on the same database is not counted.
+        LocalDateTime now = LocalDateTime.now(CurrentMasjid.zoneOf(masjidA));
+        String title = "Due " + java.util.UUID.randomUUID();
+        Announcement due = announcement(masjidA, title, AnnouncementStatus.scheduled, now.minusHours(2));
         Announcement later = announcement(masjidB, "Later", AnnouncementStatus.scheduled, now.plusDays(2));
         clearInvocations(fcmService);
 
@@ -216,7 +221,7 @@ class MultiTenancyIntegrationTest {
         assertThat(dueAfter.getStatus()).isEqualTo(AnnouncementStatus.sent);
         assertThat(dueAfter.getNotificationSent()).isTrue();
         assertThat(laterAfter.getStatus()).isEqualTo(AnnouncementStatus.scheduled);
-        verify(fcmService, times(1)).sendToTopic(anyString(), eq("Due"), anyString(), any());
+        verify(fcmService, times(1)).sendToTopic(anyString(), eq(title), anyString(), any());
     }
 
     // ── Helpers ─────────────────────────────────────────────────────────

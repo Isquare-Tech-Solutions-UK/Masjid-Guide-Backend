@@ -82,10 +82,12 @@ public class HomeSummaryService {
     }
 
     private HomeSummaryResponse.Events events(ZoneId zone) {
-        // Event dates are stored as the masjid's local wall-clock time.
+        // Event dates are stored as the masjid's local wall-clock time. A
+        // repeating event counts once, as it shows as one card in the lists.
         LocalDateTime now = LocalDateTime.now(clock.withZone(zone));
         Object[] row = (Object[]) em.createNativeQuery("""
-                SELECT COUNT(*), SUM(CASE WHEN date < :weekEnd THEN 1 ELSE 0 END)
+                SELECT COUNT(DISTINCT COALESCE(series_id, id)),
+                       COUNT(DISTINCT CASE WHEN date < :weekEnd THEN COALESCE(series_id, id) END)
                 FROM events
                 WHERE status = 'published' AND NOT is_deleted
                   AND COALESCE(end_date, date) >= :now

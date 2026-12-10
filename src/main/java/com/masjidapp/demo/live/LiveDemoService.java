@@ -241,10 +241,22 @@ public class LiveDemoService {
 
     private void campaign(UUID masjidId, String title, String description, String category, int goal, int raised, int donors,
                           LocalDate end, boolean tv) {
-        jdbc.update("INSERT INTO campaigns (masjid_id, title, description, category, status, goal_amount, raised_amount, donor_count, "
-                        + "start_date, end_date, show_on_tv, published_at, created_at, updated_at) "
-                        + "VALUES (?, ?, ?, ?, 'active'::campaign_status, ?, ?, ?, ?, ?, ?, now(), now(), now())",
-                masjidId, title, description, category, goal, raised, donors,
+        UUID campaignId = jdbc.queryForObject("INSERT INTO campaigns (masjid_id, title, description, category, status, goal_amount, "
+                        + "raised_amount, donor_count, start_date, end_date, show_on_tv, published_at, created_at, updated_at) "
+                        + "VALUES (?, ?, ?, ?, 'active'::campaign_status, ?, ?, ?, ?, ?, ?, now(), now(), now()) RETURNING id",
+                UUID.class, masjidId, title, description, category, goal, raised, donors,
                 LocalDate.now(clock.withZone(ZONE)).minusDays(20), end, tv);
+        // Totals everywhere (admin, app, website, TV) come from completed donations,
+        // so the demo gets real gifts that add up to its raised amount, spread over
+        // the campaign's 20 days so far.
+        int each = raised / donors;
+        int last = raised - each * (donors - 1);
+        jdbc.update("INSERT INTO donations (masjid_id, campaign_id, is_anonymous, amount, total_charged, cover_fee, status, "
+                        + "completed_at, created_at, updated_at) "
+                        + "SELECT ?, ?, true, a, a, g % 3 = 0, 'completed'::donation_status, t, t, t "
+                        + "FROM generate_series(1, ?) g, "
+                        + "LATERAL (SELECT CASE WHEN g = ? THEN ? ELSE ? END::numeric AS a, "
+                        + "(now() AT TIME ZONE 'UTC') - g * interval '19 days' / ? AS t) x",
+                masjidId, campaignId, donors, donors, last, each, donors);
     }
 }
