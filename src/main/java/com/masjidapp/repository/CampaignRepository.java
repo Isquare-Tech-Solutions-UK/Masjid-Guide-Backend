@@ -33,6 +33,18 @@ public interface CampaignRepository extends JpaRepository<Campaign, UUID> {
 
     long countByStatus(CampaignStatus status);
 
+    /** Live campaigns whose end date is before {@code today} become completed. */
+    @Modifying
+    @Query("""
+        UPDATE Campaign c
+        SET c.status = :completed,
+            c.endedAt = CURRENT_TIMESTAMP,
+            c.updatedAt = CURRENT_TIMESTAMP
+        WHERE c.status IN :live AND c.endDate < :today
+    """)
+    int completeEndedBefore(@Param("live") Collection<CampaignStatus> live, @Param("today") LocalDate today,
+                             @Param("completed") CampaignStatus completed);
+
 
     // Compared as text: an enum literal in JPQL is cast to a Postgres type named after the Java class, which doesn't exist.
     String STATUS_ORDER = "CASE CAST(c.status AS String) WHEN 'active' THEN 0 WHEN 'paused' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END";

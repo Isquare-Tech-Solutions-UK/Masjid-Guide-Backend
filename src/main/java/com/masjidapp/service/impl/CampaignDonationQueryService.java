@@ -32,7 +32,7 @@ public class CampaignDonationQueryService {
     public Page<CampaignDto> getActivePausedCampaigns(String channel, Pageable pageable) {
         List<CampaignStatus> live = List.of(CampaignStatus.active, CampaignStatus.paused);
         if (channel == null || channel.isBlank()) {
-            return campaignRepository.findByStatusInOrderByStartDateDescEndDateAsc(pageable, live).map(CampaignDto::toDto);
+            return campaignRepository.findByStatusInOrderByStartDateDescEndDateAsc(pageable, live).map(this::withDonationTotals);
         }
         Page<com.masjidapp.entity.Campaign> page = switch (channel) {
             case "app" -> campaignRepository.findByStatusInAndShowOnAppTrueOrderByStartDateDescEndDateAsc(live, pageable);
@@ -40,7 +40,18 @@ public class CampaignDonationQueryService {
             case "tv" -> campaignRepository.findByStatusInAndShowOnTvTrueOrderByStartDateDescEndDateAsc(live, pageable);
             default -> throw new com.masjidapp.exception.MARequestException("Unknown channel: " + channel);
         };
-        return page.map(CampaignDto::toDto);
+        return page.map(this::withDonationTotals);
+    }
+
+    /**
+     * Raised and donor totals from completed donations, as the admin shows them,
+     * so the app, website and TV always agree with admin.
+     */
+    private CampaignDto withDonationTotals(com.masjidapp.entity.Campaign campaign) {
+        CampaignDto dto = CampaignDto.toDto(campaign);
+        dto.setRaisedAmount(donationRepository.sumCompletedAmountsByCampaignId(campaign.getId()));
+        dto.setDonorCount((int) donationRepository.countCompletedByCampaignId(campaign.getId()));
+        return dto;
     }
 
     public Page<DonationDto> getCampaignDonationSummary(UUID uuid, String search, Pageable pageable) {

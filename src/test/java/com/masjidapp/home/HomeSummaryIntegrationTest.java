@@ -69,6 +69,17 @@ class HomeSummaryIntegrationTest {
             event("Later", "published", local.plusDays(20));
             event("Draft", "draft", local.plusDays(1));
             event("Past", "published", local.minusDays(3));
+            // A repeating event counts once, however many dates it has ahead.
+            UUID series = jdbc.queryForObject("""
+                    INSERT INTO event_series (masjid_id, frequency, starts_on, generated_until)
+                    VALUES (?, 'DAILY', current_date, current_date + 30) RETURNING id
+                    """, UUID.class, masjid.getId());
+            for (int day : new int[] {1, 3, 10}) {
+                jdbc.update("""
+                        INSERT INTO events (masjid_id, title, speaker, date, description, venue, status, series_id)
+                        VALUES (?, 'Halaqa', 's', ?, 'd', 'v', 'published'::event_status, ?)
+                        """, masjid.getId(), local.plusDays(day), series);
+            }
 
             jdbc.update("INSERT INTO devices (masjid_id, installation_id, fcm_token, platform) VALUES (?, 'a', 't', 'android')", masjid.getId());
             jdbc.update("INSERT INTO devices (masjid_id, installation_id, fcm_token, platform) VALUES (?, 'b', 't', 'ios')", masjid.getId());
@@ -96,8 +107,8 @@ class HomeSummaryIntegrationTest {
         assertThat(donations.at("/coveredFeeShare").asDouble()).isEqualTo(0.5);
         assertThat(donations.at("/last30Days/29/total").decimalValue()).isEqualByComparingTo("40.00");
 
-        assertThat(data.at("/events/upcoming").asLong()).isEqualTo(2);
-        assertThat(data.at("/events/nextSevenDays").asLong()).isEqualTo(1);
+        assertThat(data.at("/events/upcoming").asLong()).isEqualTo(3);
+        assertThat(data.at("/events/nextSevenDays").asLong()).isEqualTo(2);
 
         // One of two installs opened within 24 hours.
         assertThat(data.at("/announcementReach/devices").asLong()).isEqualTo(2);
