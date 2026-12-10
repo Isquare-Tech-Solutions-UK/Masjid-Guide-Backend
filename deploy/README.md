@@ -1,14 +1,28 @@
 # Deploying MasjidGuide 2.0 with Portainer (GitOps)
 
 Everything the server runs for masjidguide.com is defined in this folder. Portainer pulls it
-from Git; a change is a pull request, then **Pull and redeploy** on the stack. No scripts on
+from Git; a change is a pull request, then **Pull and redeploy** on the stack, by hand. No scripts on
 the server.
 
-| Portainer stack | Compose file | Env vars |
-| --- | --- | --- |
-| `masjid-guide-proxy` | `deploy/proxy/docker-compose.yml` | `CLOUDFLARE_API_TOKEN`, `CERT_EMAIL` |
-| `masjid-guide-uat` | `deploy/app/docker-compose.yml` | `deploy/app/uat.env.example` (fill in the blanks) |
-| `masjid-guide-prod` | `deploy/app/docker-compose.yml` | `deploy/app/prod.env.example` (fill in the blanks) |
+| Portainer stack | Branch | Compose file | Env vars |
+| --- | --- | --- | --- |
+| `masjid-guide-proxy` | `main` | `deploy/proxy/docker-compose.yml` | `CLOUDFLARE_API_TOKEN`, `CERT_EMAIL` |
+| `masjid-guide-uat` | `dev` | `deploy/app/docker-compose.yml` | `deploy/app/uat.env.example` (fill in the blanks) |
+| `masjid-guide-prod` | `main` | `deploy/app/docker-compose.yml` | `deploy/app/prod.env.example` (fill in the blanks) |
+
+Every stack updates **manually only** (no GitOps polling): nothing changes on the server until
+someone clicks **Pull and redeploy**.
+
+### Release flow
+
+1. Merge work into `dev`. To try it on UAT: wait for the Dev build images, then redeploy
+   `masjid-guide-uat` with **Re-pull image** on.
+2. When UAT is good, run each repo's **Release** workflow for versioned images, then open a
+   `dev` -> `main` PR that sets the PROD `*_TAG` values to those versions.
+3. Merge it and **Pull and redeploy** `masjid-guide-prod`. Roll back by setting the old tags.
+
+Proxy route changes take the same path (`dev` -> `main`, then redeploy the proxy), since one
+bad route can take PROD down too.
 
 `masjid-guide-storage` (MinIO) and `masjid-guide-secrets` (Infisical) are unchanged.
 
@@ -40,14 +54,12 @@ Check it: Portainer > Containers > `masjidguide-certbot` > Logs.
 
 1. Stacks > **Add stack** > **Repository**.
 2. Repository URL `https://github.com/Isquare-Tech-Solutions-UK/Masjid-Guide-Backend`,
-   reference `refs/heads/dev`, compose path from the table above.
+   reference `refs/heads/<branch>` and compose path from the table above.
 3. **Authentication** on: a GitHub fine-grained token with read-only *Contents* on this repo.
 4. For the proxy stack only: turn on **Enable relative path volumes** (it mounts `./nginx`).
-5. Optional: **GitOps updates** > Polling every 5 minutes, so merges deploy by themselves.
+5. Leave **GitOps updates** off.
 6. Environment variables: paste the stack's env from the table, then **Deploy the stack**.
 
-UAT runs the `:dev` images: redeploy with **Re-pull image** on to pick up the latest dev build.
-PROD runs versioned images from each repo's Release workflow; bump the `*_TAG` values to upgrade.
 
 ## First start of an app stack
 
