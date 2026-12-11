@@ -76,7 +76,7 @@ services:
       MINIO_ENDPOINT: http://shared-minio:9000
       MINIO_SECURE: "false"
       MINIO_BUCKET: ${MINIO_BUCKET}
-      MINIO_PUBLIC_URL: https://s3.masjidguide.com/${MINIO_BUCKET}
+      MINIO_PUBLIC_URL: https://s3.masjidguide.com
       LOG_LEVEL_ROOT: INFO
       LOG_LEVEL_APP: INFO
       LOG_LEVEL_SECURITY: WARN
