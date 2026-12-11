@@ -5,8 +5,12 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
-/** Everything the App, website & TV hub shows, from real data. */
-public record ChannelsOverview(App app, Website website, Tv tv) {
+/**
+ * Everything the Application, Pages & Screens hub shows, from real data.
+ *
+ * @param plan the masjid's plan: free, starter or pro (plans are a draft and may change)
+ */
+public record ChannelsOverview(String plan, App app, Website website, Tv tv) {
 
     /**
      * @param status   not_started, in_review or live
