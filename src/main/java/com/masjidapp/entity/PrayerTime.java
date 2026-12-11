@@ -1,5 +1,6 @@
 package com.masjidapp.entity;
 
+import com.masjidapp.contentchange.MasjidContent;
 import org.hibernate.annotations.TenantId;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.persistence.Column;
@@ -29,7 +30,7 @@ import java.util.UUID;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class PrayerTime {
+public class PrayerTime implements MasjidContent {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)

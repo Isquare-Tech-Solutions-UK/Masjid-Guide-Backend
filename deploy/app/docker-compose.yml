@@ -10,7 +10,11 @@
 # jdbc:postgresql://masjid-${STACK_NAME}-db:5432/masjid_app with user "masjidguide".
 # The database and pages read the few secrets they need from files that the one-shot
 # "secrets" service writes from Infisical on every deploy (DB_ROOT_PASSWORD,
-# SPRING_DATASOURCE_PASSWORD, MEMBER_API_KEY). Each gets its own volume with only its files.
+# SPRING_DATASOURCE_PASSWORD, MEMBER_API_KEY, APP_PAGES_REVALIDATE_SECRET). Each gets its own
+# volume with only its files.
+# APP_PAGES_REVALIDATE_SECRET (optional; e.g. openssl rand -hex 32) lets the backend expire a
+# masjid's cached website pages the moment an admin saves. Without it the website refreshes
+# every five minutes.
 
 x-infisical: &infisical
   INFISICAL_URL: http://infisical-backend:8080
@@ -44,6 +48,12 @@ services:
         get DB_ROOT_PASSWORD /run/db/root_password
         get SPRING_DATASOURCE_PASSWORD /run/db/app_password
         get MEMBER_API_KEY /run/pages/member_api_key
+        # Optional: when it isn't in Infisical the file is empty and instant website refresh is off.
+        v=$$(infisical secrets get APP_PAGES_REVALIDATE_SECRET --plain --silent --token="$$T" --domain="$$INFISICAL_URL" \
+          --projectId="$$INFISICAL_PROJECT_ID" --env="$$INFISICAL_ENV" --path="$${INFISICAL_PATH:-/}" || true)
+        if [ "$$v" = "*not found*" ]; then v=""; fi
+        printf '%s' "$$v" > /run/pages/revalidate_secret.tmp && chmod 0444 /run/pages/revalidate_secret.tmp \
+          && mv /run/pages/revalidate_secret.tmp /run/pages/revalidate_secret
         echo "secrets: written"
     volumes:
       - db-secrets:/run/db
@@ -70,6 +80,8 @@ services:
       APP_WEBSITE_URL: https://${BASE_DOMAIN}
       APP_CONSOLE_URL: https://admin.${BASE_DOMAIN}
       APP_PUBLIC_API_URL: https://api.${BASE_DOMAIN}/api/v1
+      # Instant website refresh after a save; the secret (APP_PAGES_REVALIDATE_SECRET) is in Infisical.
+      APP_PAGES_REVALIDATE_URL: http://masjid-${STACK_NAME}-pages:3000/api/revalidate
       FRONTEND_URL: https://admin.${BASE_DOMAIN}
       CORS_ALLOWED_ORIGINS: https://admin.${BASE_DOMAIN},https://${BASE_DOMAIN},https://www.${BASE_DOMAIN},https://*.${BASE_DOMAIN}
       APP_SCHEDULER_ENABLED: "true"
@@ -123,8 +135,8 @@ services:
     environment:
       BACKEND_API_URL: http://masjid-${STACK_NAME}-backend:8080/api/v1
       MASJID_BASE_DOMAIN: ${BASE_DOMAIN}
-    # MEMBER_API_KEY comes from the file the secrets service writes.
-    entrypoint: ["/bin/sh", "-c", "export MEMBER_API_KEY=\"$$(cat /run/secrets-pages/member_api_key)\" && exec node server.js"]
+    # MEMBER_API_KEY and REVALIDATE_SECRET come from the files the secrets service writes.
+    entrypoint: ["/bin/sh", "-c", "export MEMBER_API_KEY=\"$$(cat /run/secrets-pages/member_api_key)\" REVALIDATE_SECRET=\"$$(cat /run/secrets-pages/revalidate_secret 2>/dev/null)\" && exec node server.js"]
     volumes:
       - pages-secrets:/run/secrets-pages:ro
     depends_on:

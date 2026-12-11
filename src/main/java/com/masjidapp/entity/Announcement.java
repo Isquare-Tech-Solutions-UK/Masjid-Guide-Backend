@@ -1,5 +1,6 @@
 package com.masjidapp.entity;
 
+import com.masjidapp.contentchange.MasjidContent;
 import org.hibernate.annotations.TenantId;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -32,7 +33,7 @@ import java.util.UUID;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class Announcement {
+public class Announcement implements MasjidContent {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)

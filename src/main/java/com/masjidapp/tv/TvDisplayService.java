@@ -1,5 +1,6 @@
 package com.masjidapp.tv;
 
+import com.masjidapp.contentchange.ContentChanges;
 import com.masjidapp.channels.ChannelsOverview;
 import com.masjidapp.entity.MasjidSettings;
 import com.masjidapp.exception.MARequestException;
@@ -42,6 +43,7 @@ public class TvDisplayService {
     private final SettingsRepository settingsRepository;
     private final TvScreenRepository screenRepository;
     private final FcmService fcmService;
+    private final ContentChanges contentChanges;
     private final Clock clock;
 
     public record Display(boolean showAnnouncements, boolean showEvents, boolean showCampaign, boolean jumuahMode) {
@@ -53,9 +55,13 @@ public class TvDisplayService {
     public record Overview(String theme, Display display, List<ChannelsOverview.Screen> screens, Emergency emergency) {
     }
 
-    /** What a screen shows, sent back on every check-in so changes reach it within one check-in. */
+    /**
+     * What a screen shows, sent back on every check-in so changes reach it within one check-in.
+     * {@code contentVersion} goes up whenever anything the screen shows is saved (prayer times,
+     * logo and details, announcements, events, appeals); the screen reloads them when it changes.
+     */
     public record ScreenDisplay(String name, String masjidName, String layout, String theme, Display display,
-                                Emergency emergency) {
+                                Emergency emergency, long contentVersion) {
     }
 
     @Transactional(readOnly = true)
@@ -167,7 +173,7 @@ public class TvDisplayService {
     public ScreenDisplay display(TvScreen screen) {
         MasjidSettings s = settings();
         return new ScreenDisplay(screen.getName(), s.getName(), layoutOf(screen), s.getTvTheme(), displayOf(s),
-                emergencyOf(s));
+                emergencyOf(s), contentChanges.version(s.getMasjidId()));
     }
 
     private static String layoutOf(TvScreen screen) {

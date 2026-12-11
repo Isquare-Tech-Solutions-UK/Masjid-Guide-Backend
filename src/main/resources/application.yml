@@ -149,6 +149,13 @@ app:
     # Local testing only: one address for every masjid's website, such as
     # http://192.168.1.20:3102, so a phone can open what the TV's QR code shows.
     website-url: ${APP_WEBSITE_URL:}
+  # After an admin saves, expire that masjid's cached website pages
+  # (Masjid-Guide-Pages POST /api/revalidate). Both empty: off, and the website
+  # refreshes every five minutes. The secret must match the website's
+  # REVALIDATE_SECRET.
+  pages:
+    revalidate-url: ${APP_PAGES_REVALIDATE_URL:}
+    revalidate-secret: ${APP_PAGES_REVALIDATE_SECRET:}
   email:
     from: ${APP_EMAIL_FROM:Masjid Guide <no-reply@masjidguide.com>}
   # Book a demo on masjidguide.com: see com.masjidapp.demo.DemoProperties.

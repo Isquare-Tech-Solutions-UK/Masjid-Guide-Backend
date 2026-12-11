@@ -1,5 +1,6 @@
 package com.masjidapp.entity;
 
+import com.masjidapp.contentchange.MasjidContent;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -29,7 +30,7 @@ import java.util.UUID;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class Masjid {
+public class Masjid implements MasjidContent {
 
     public static final String STATUS_ACTIVE = "active";
     public static final String STATUS_SUSPENDED = "suspended";
@@ -118,6 +119,12 @@ public class Masjid {
 
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
+
+    /** A masjid is its own tenant: saving it changes what every product shows. */
+    @Override
+    public UUID getMasjidId() {
+        return id;
+    }
 
     public boolean isActive() {
         return STATUS_ACTIVE.equals(status);
