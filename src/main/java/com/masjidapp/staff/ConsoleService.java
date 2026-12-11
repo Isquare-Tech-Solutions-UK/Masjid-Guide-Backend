@@ -111,6 +111,13 @@ public class ConsoleService {
     @Value("${app.links.website-domain:masjidguide.com}")
     private String websiteDomain;
 
+    /**
+     * Off for the launch: every product is free on every plan, so the Free plan
+     * keeps the Application too. Turn on when plans are priced.
+     */
+    @Value("${app.pricing.enabled:false}")
+    private boolean pricingEnabled;
+
     /** Who did it, as the console shows it. */
     record Actor(AdminUser staff, String ip, String userAgent) {
         String name() {
@@ -228,7 +235,7 @@ public class ConsoleService {
             throw MARequestException.forField("slug", problem);
         }
         String plan = plan(request.plan());
-        Products products = products(plan, request.products());
+        Products products = products(plan, request.products(), pricingEnabled);
         String username = a.username().trim().toLowerCase(Locale.ROOT);
         if (!USERNAME.matcher(username).matches()) {
             throw MARequestException.forField("username", "Use lower-case letters and numbers, with dots between words");
@@ -447,7 +454,7 @@ public class ConsoleService {
 
     public MasjidDetail changePlan(UUID masjidId, String rawPlan, ProductsInput input, Actor actor) {
         String plan = plan(rawPlan);
-        Products products = products(plan, input);
+        Products products = products(plan, input, pricingEnabled);
         TenantContext.runAsRoot(() -> transactionTemplate.executeWithoutResult(status -> {
             Masjid masjid = masjid(masjidId);
             String old = PlanNames.of(masjid.getPlan());
@@ -560,11 +567,15 @@ public class ConsoleService {
     }
 
     /** The Application is not on the Free plan. */
-    private static Products products(String plan, ProductsInput input) {
+    /** The products a masjid gets; with pricing off nothing is held back by the plan. */
+    static Products products(String plan, ProductsInput input, boolean pricingEnabled) {
+        boolean appAllowed = !pricingEnabled || !"free".equals(plan);
         if (input == null) {
-            return new Products(!"free".equals(plan), true, !"starter".equals(plan));
+            return pricingEnabled
+                    ? new Products(appAllowed, true, !"starter".equals(plan))
+                    : new Products(true, true, true);
         }
-        return new Products(input.app() && !"free".equals(plan), input.pages(), input.screens());
+        return new Products(input.app() && appAllowed, input.pages(), input.screens());
     }
 
     private static String productState(Masjid m, boolean onPlan, boolean live) {
