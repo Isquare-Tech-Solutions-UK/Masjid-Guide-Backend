@@ -103,6 +103,18 @@ services:
     networks: [masjid-platform]
     logging: *logging
 
+  # MG Console: our team's staff console (onboarding). Its /api/ goes to the backend through nginx.
+  console:
+    image: ghcr.io/isquare-tech-solutions-uk/masjidguide-console:${CONSOLE_TAG}
+    container_name: masjid-${STACK_NAME}-console
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      NODE_ENV: production
+      BACKEND_API_URL: http://masjid-${STACK_NAME}-backend:8080
+    networks: [masjid-platform]
+    logging: *logging
+
   pages:
     image: ghcr.io/isquare-tech-solutions-uk/masjidguide-pages:${PAGES_TAG}
     container_name: masjid-${STACK_NAME}-pages

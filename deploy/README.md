@@ -32,6 +32,7 @@ bad route can take PROD down too.
 | --- | --- | --- | --- |
 | API (apps, TV, Stripe) | `api.uat.masjidguide.com` | `api.masjidguide.com` | backend |
 | Admin console | `admin.uat.masjidguide.com` | `admin.masjidguide.com` | admin (`/api/` to backend) |
+| MG Console (our team) | `console.uat.masjidguide.com` | `console.masjidguide.com` | console (`/api/` to backend) |
 | Product site | `uat.masjidguide.com` | `masjidguide.com` (`www` redirects) | branding |
 | Masjid websites | `{slug}.uat.masjidguide.com` | `{slug}.masjidguide.com` | pages (`/api/` to backend) |
 | Images | `s3.masjidguide.com` | same | shared MinIO |
