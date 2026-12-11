@@ -191,6 +191,7 @@ public class ConsoleService {
                     contact == null ? null : contact.getEmail(),
                     address == null ? null : address.getPostcode(),
                     s == null ? null : s.getCharityNumber(),
+                    s == null ? null : s.getLogoUrl(),
                     signInUrl(m), websiteUrl(m), m.getOnboardedBy(),
                     at(m.getPlanSince() != null ? m.getPlanSince() : m.getCreatedAt()), m.getPlanSetBy(),
                     paused, login, setup, productStates,

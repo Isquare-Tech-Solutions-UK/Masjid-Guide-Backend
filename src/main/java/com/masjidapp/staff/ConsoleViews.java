@@ -56,7 +56,7 @@ public final class ConsoleViews {
     }
 
     public record MasjidDetail(@JsonUnwrapped MasjidRow row, String phone, String email, String postcode,
-                               String charityNumber, String signInUrl, String websiteUrl, String onboardedBy,
+                               String charityNumber, String logoUrl, String signInUrl, String websiteUrl, String onboardedBy,
                                Instant planSince, String planSetBy, Paused paused, AdminLogin adminLogin,
                                List<SetupStep> setup, Map<String, String> productStates,
                                List<ActivityEntry> recentActivity) {
