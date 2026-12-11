@@ -61,20 +61,26 @@ class ChannelsIntegrationTest {
         assertThat(o.at("/app/shareMessage").asText()).contains("/links/app/" + masjid.getSlug());
         assertThat(o.at("/website/address").asText()).isEqualTo(masjid.getSlug() + ".masjidguide.com");
         assertThat(o.at("/tv/screens")).isEmpty();
+        assertThat(o.at("/plan").asText()).isEqualTo("free");
 
         JsonNode saved = data(put("/admin/channels/app").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"appName\":\" Abu Bakar \",\"brandColour\":\"#1D4ED8\"}"));
+                .content("{\"appName\":\" Abu Bakar \",\"brandColour\":\"#0F6E6E\"}"));
         assertThat(saved.at("/app/name").asText()).isEqualTo("Abu Bakar");
-        assertThat(saved.at("/app/brandColour").asText()).isEqualTo("#1d4ed8");
+        assertThat(saved.at("/app/brandColour").asText()).isEqualTo("#0f6e6e");
 
         mvc.perform(admin(put("/admin/channels/app")).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"appName\":\"A\",\"brandColour\":\"#ff0000\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.details.brandColour").exists());
 
+        // A colour from before MG-212 is no longer offered to a masjid that doesn't already have it.
+        mvc.perform(admin(put("/admin/channels/app")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"appName\":\"A\",\"brandColour\":\"#1d4ed8\"}"))
+                .andExpect(status().isBadRequest());
+
         mvc.perform(member(get("/member/masjid")))
                 .andExpect(jsonPath("$.data.appName").value("Abu Bakar"))
-                .andExpect(jsonPath("$.data.brandColour").value("#1d4ed8"));
+                .andExpect(jsonPath("$.data.brandColour").value("#0f6e6e"));
     }
 
     @Test
