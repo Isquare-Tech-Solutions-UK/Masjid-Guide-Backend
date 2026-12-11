@@ -38,6 +38,9 @@ public class AdminUserResponse {
     @JsonProperty("createdAt")
     private LocalDateTime createdAt;
 
+    /** True while they sign in with a temporary password: they should choose their own. */
+    private boolean mustChangePassword;
+
     /**
      * Convert AdminUser entity to AdminUserResponse DTO
      */
@@ -47,6 +50,7 @@ public class AdminUserResponse {
                 .username(adminUser.getUsername())
                 .email(adminUser.getEmail())
                 .fullName(adminUser.getFullName())
+                .mustChangePassword(adminUser.isMustChangePassword())
                 .role(adminUser.getRole())
                 .lastLoginAt(adminUser.getLastLoginAt())
                 .createdAt(adminUser.getCreatedAt())

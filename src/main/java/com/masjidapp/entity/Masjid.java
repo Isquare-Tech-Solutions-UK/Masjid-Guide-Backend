@@ -33,6 +33,8 @@ public class Masjid {
 
     public static final String STATUS_ACTIVE = "active";
     public static final String STATUS_SUSPENDED = "suspended";
+    /** Removed by our team in the MG Console; kept for 30 days, then deleted. */
+    public static final String STATUS_REMOVED = "removed";
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -73,6 +75,43 @@ public class Masjid {
     @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
     @Column(name = "hidden_event_types", columnDefinition = "jsonb")
     private com.fasterxml.jackson.databind.JsonNode hiddenEventTypes;
+
+    /** Products on the plan (MG Console): Application, Pages (website) and Screens (TV). */
+    @Column(name = "product_app", nullable = false)
+    @Builder.Default
+    private boolean productApp = false;
+
+    @Column(name = "product_pages", nullable = false)
+    @Builder.Default
+    private boolean productPages = true;
+
+    @Column(name = "product_screens", nullable = false)
+    @Builder.Default
+    private boolean productScreens = false;
+
+    @Column(name = "plan_since")
+    private LocalDateTime planSince;
+
+    @Column(name = "plan_set_by", length = 100)
+    private String planSetBy;
+
+    @Column(name = "onboarded_by", length = 100)
+    private String onboardedBy;
+
+    @Column(name = "paused_at")
+    private LocalDateTime pausedAt;
+
+    @Column(name = "paused_by", length = 100)
+    private String pausedBy;
+
+    @Column(name = "paused_reason", length = 200)
+    private String pausedReason;
+
+    @Column(name = "removed_at")
+    private LocalDateTime removedAt;
+
+    @Column(name = "removed_by", length = 100)
+    private String removedBy;
 
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

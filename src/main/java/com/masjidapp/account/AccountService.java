@@ -152,6 +152,7 @@ public class AccountService {
             throw MARequestException.forField("newPassword", "Choose a password you haven’t just used");
         }
         admin.setPasswordHash(passwordEncoder.encode(next));
+        admin.passwordChosen(LocalDateTime.now());
         adminUserRepository.save(admin);
         LocalDateTime now = LocalDateTime.now();
         if (keepRefreshToken != null && !keepRefreshToken.isBlank()) {

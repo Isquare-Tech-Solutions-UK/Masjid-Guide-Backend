@@ -40,6 +40,10 @@ public class MasjidSettings {
     @Column(columnDefinition = "TEXT")
     private String about;
 
+    /** Registered charity number, if any (MG Console). */
+    @Column(name = "charity_number", length = 40)
+    private String charityNumber;
+
     @Column(name = "logo_url")
     private String logoUrl;
 
