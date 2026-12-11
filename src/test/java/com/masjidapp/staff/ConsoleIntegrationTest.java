@@ -105,7 +105,9 @@ class ConsoleIntegrationTest {
                 .andExpect(jsonPath("$.data.emailedTo").value("yasir-" + slug + "@example.com"))
                 .andReturn().getResponse().getContentAsString());
         String id = created.at("/data/masjid/id").asText();
-        verify(emailService).send(eq("yasir-" + slug + "@example.com"), anyString(), contains("Noor-4827-Kite"));
+        // The branded login email: plain text and HTML both carry the password.
+        verify(emailService).send(eq("yasir-" + slug + "@example.com"), anyString(), contains("Noor-4827-Kite"),
+                contains("Noor-4827-Kite"));
 
         // Same address, same username: refused.
         mvc.perform(staff(get("/staff/masjids/address-check?slug=" + slug), "/staff/masjids/address-check"))
@@ -170,7 +172,7 @@ class ConsoleIntegrationTest {
         mvc.perform(staff(post("/staff/masjids/" + id + "/email-login"), "/staff/masjids/" + id + "/email-login")
                         .contentType(MediaType.APPLICATION_JSON).content("{\"temporaryPassword\":\"" + password + "\"}"))
                 .andExpect(status().isOk());
-        verify(emailService).send(eq("yasir-" + slug + "@example.com"), anyString(), contains(password));
+        verify(emailService).send(eq("yasir-" + slug + "@example.com"), anyString(), contains(password), contains(password));
     }
 
     @Test
