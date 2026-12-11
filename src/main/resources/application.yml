@@ -38,6 +38,23 @@ spring:
     locations: classpath:db/migration
     baseline-on-migrate: true
 
+  # Email (password resets, invitations, account notices). Host, port,
+  # username and password come from SPRING_MAIL_* (Infisical); without
+  # SPRING_MAIL_HOST emails are only logged (see EmailConfig). Providers such
+  # as Brevo, SES and Mailgun need a login and STARTTLS on port 587, so those
+  # are the defaults here rather than another two secrets to remember.
+  mail:
+    port: 587
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+          connectiontimeout: 10000
+          timeout: 10000
+          writetimeout: 10000
+
 management:
   # An SMTP outage must not mark the API unhealthy (it would restart the container).
   health:

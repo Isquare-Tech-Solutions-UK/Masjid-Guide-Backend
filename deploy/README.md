@@ -86,6 +86,22 @@ also needs `ALTER ROLE` in the database. In the project, set:
 - `APP_BOOTSTRAP_STAFF_EMAIL`, `APP_BOOTSTRAP_STAFF_PASSWORD`: the first iSquare staff login,
   created on first start if missing
 
+### Email (Brevo)
+
+Password resets, admin invitations and account notices go out over SMTP through
+Brevo (free plan: 300 emails a day). `application.yml` already sets port 587,
+SMTP login and STARTTLS, so each Infisical environment needs only:
+
+- `SPRING_MAIL_HOST=smtp-relay.brevo.com`
+- `SPRING_MAIL_USERNAME`: the SMTP login from Brevo's **SMTP & API** settings, **SMTP** tab
+- `SPRING_MAIL_PASSWORD`: an SMTP key from the same tab (not an API key)
+- `APP_EMAIL_FROM` (optional): defaults to `Masjid Guide <no-reply@masjidguide.com>`
+
+Before the first send, authenticate `masjidguide.com` under Brevo's **Senders, Domains &
+Dedicated IPs** by adding the DNS records it lists (DKIM, and a DMARC record if there is none),
+so mail isn't sent to spam. Without `SPRING_MAIL_HOST` the backend only logs each email, which
+is what local and CI runs do. Any other SMTP provider works the same way.
+
 Secrets from Infisical override the stack's own environment, so don't put `MINIO_BUCKET`,
 `FRONTEND_URL` or other per-stack settings there.
 
