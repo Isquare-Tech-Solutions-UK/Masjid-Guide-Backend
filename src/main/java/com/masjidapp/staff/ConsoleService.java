@@ -3,6 +3,7 @@ package com.masjidapp.staff;
 import com.masjidapp.demo.DemoBooking;
 import com.masjidapp.demo.DemoBookingRepository;
 import com.masjidapp.demo.live.LiveDemoProperties;
+import com.masjidapp.email.BrandedEmail;
 import com.masjidapp.email.EmailService;
 import com.masjidapp.entity.AdminMasjidMembership;
 import com.masjidapp.entity.AdminUser;
@@ -593,21 +594,25 @@ public class ConsoleService {
     }
 
     private void sendLogin(Masjid masjid, AdminUser admin, String password) {
-        emailService.send(admin.getEmail(), "Your login for " + masjid.getName() + " on Masjid Guide",
-                """
+        String firstName = admin.getFullName().trim().split("\\s+")[0];
+        String text = """
                 Assalamu alaikum %s,
 
-                Your Masjid Guide admin login for %s is ready.
+                %s is now set up on Masjid Guide. Here is your admin login for MG Dashboard.
 
                 Sign in at: %s
                 Username: %s
                 Temporary password: %s
 
-                The temporary password works for %d days. You will choose your own password when you first sign in.
+                When you first sign in, you choose your own password and the temporary one stops working.
+                The temporary password works for %d days.
 
                 Masjid Guide
-                """.formatted(admin.getFullName(), masjid.getName(), signInUrl(masjid), admin.getUsername(), password,
-                        TEMP_PASSWORD_DAYS));
+                """.formatted(firstName, masjid.getName(), signInUrl(masjid), admin.getUsername(), password,
+                TEMP_PASSWORD_DAYS);
+        String html = BrandedEmail.loginDetails(firstName, masjid.getName(), signInUrl(masjid), admin.getUsername(),
+                password, TEMP_PASSWORD_DAYS);
+        emailService.send(admin.getEmail(), "Your Masjid Guide login for " + masjid.getName(), text, html);
         log.info("Login details emailed for masjid {}", masjid.getId());
     }
 
