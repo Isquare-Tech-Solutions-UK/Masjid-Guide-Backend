@@ -19,6 +19,9 @@ minio:
   secret-key: test
 
 app:
+  # The tests check the priced plans (Free has no Application).
+  pricing:
+    enabled: true
   encryption:
     master-key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
   tenancy:
