@@ -51,6 +51,23 @@ public class DemoBooking {
     @Column(length = 300)
     private String topics;
 
+    /** to_call, onboarded or not_a_fit (MG Console call requests). */
+    @Column(nullable = false, length = 20)
+    @Builder.Default
+    private String status = "to_call";
+
+    @Column(name = "handled_by", length = 100)
+    private String handledBy;
+
+    @Column(name = "handled_at")
+    private Instant handledAt;
+
+    @Column(length = 120)
+    private String reason;
+
+    @Column(name = "masjid_id")
+    private java.util.UUID masjidId;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 }

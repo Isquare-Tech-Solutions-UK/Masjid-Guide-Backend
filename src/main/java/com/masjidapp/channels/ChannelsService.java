@@ -24,8 +24,12 @@ import java.util.Set;
 @Slf4j
 public class ChannelsService {
 
-    /** The brand colours on offer: emerald, blue, gold and slate. */
-    static final Set<String> BRAND_COLOURS = Set.of("#077734", "#1d4ed8", "#8f6806", "#36394a");
+    /** The brand colours on offer: green (default), teal, navy, maroon and bronze. */
+    static final Set<String> BRAND_COLOURS = Set.of("#077734", "#0f6e6e", "#1e3a6e", "#7a1f2b", "#8a6418");
+    /** Colours offered before MG-212 (blue, gold, slate): a masjid that already has one can keep it. */
+    static final Set<String> EARLIER_BRAND_COLOURS = Set.of("#1d4ed8", "#8f6806", "#36394a");
+    /** The plans a masjid can be on. */
+    static final Set<String> PLANS = Set.of("free", "starter", "pro");
     static final String APP_STORE = "https://apps.apple.com/";
     static final String PLAY_STORE = "https://play.google.com/";
     /** The website looks on offer (Admin "Change the look"; the website draws the same ten). */
@@ -50,7 +54,7 @@ public class ChannelsService {
         String appName = appNameOf(s);
         String link = shareLink(masjid);
         List<ChannelsOverview.Screen> screens = tvDisplayService.screens();
-        return new ChannelsOverview(
+        return new ChannelsOverview(planOf(masjid),
                 new ChannelsOverview.App(appName, s.getBrandColour(), s.getAppStatus(), deviceRepository.count(),
                         s.getAppStoreUrl(), s.getPlayStoreUrl(),
                         s.getShareMessage() != null ? s.getShareMessage() : defaultMessage(appName, link), link),
@@ -59,13 +63,20 @@ public class ChannelsService {
                 new ChannelsOverview.Tv(s.getTvTheme(), screens));
     }
 
+    /** The masjid's plan, lower case; anything unknown counts as free. */
+    static String planOf(Masjid masjid) {
+        String plan = masjid.getPlan() == null ? "" : masjid.getPlan().trim().toLowerCase();
+        return PLANS.contains(plan) ? plan : "free";
+    }
+
     @Transactional
     public ChannelsOverview updateApp(AppSettingsRequest request) {
         String colour = request.brandColour().toLowerCase();
-        if (!BRAND_COLOURS.contains(colour)) {
+        MasjidSettings s = settings();
+        boolean keepsEarlier = EARLIER_BRAND_COLOURS.contains(colour) && colour.equals(s.getBrandColour());
+        if (!BRAND_COLOURS.contains(colour) && !keepsEarlier) {
             throw MARequestException.forField("brandColour", "Pick one of the colours");
         }
-        MasjidSettings s = settings();
         s.setAppName(request.appName().trim());
         s.setBrandColour(colour);
         settingsRepository.save(s);

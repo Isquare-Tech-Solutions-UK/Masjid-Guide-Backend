@@ -52,6 +52,13 @@ public class JwtTokenProvider {
         return generateAccessToken(claims, userDetails);
     }
 
+    /** Staff-console token that lasts {@code expirationMs} (longer when "Keep me signed in" is ticked). */
+    public String generateStaffAccessToken(UserDetails userDetails, long expirationMs) {
+        Map<String, Object> claims = new HashMap<>();
+        claims.put(STAFF_CLAIM, Boolean.TRUE);
+        return buildToken(claims, userDetails, expirationMs);
+    }
+
     public boolean isStaffToken(String token) {
         return Boolean.TRUE.equals(extractClaim(token, claims -> claims.get(STAFF_CLAIM, Boolean.class)));
     }

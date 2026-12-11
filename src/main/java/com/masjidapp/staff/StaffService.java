@@ -70,28 +70,46 @@ public class StaffService {
     private final TenancyProperties tenancyProperties;
     private final TransactionTemplate transactionTemplate;
     private final com.masjidapp.demo.live.LiveDemoProperties liveDemoProperties;
+    private final com.masjidapp.security.LoginThrottle loginThrottle;
+
+    /** How long a staff token lasts, and with "Keep me signed in". */
+    @org.springframework.beans.factory.annotation.Value("${app.staff.token-hours:12}")
+    private long staffTokenHours;
+
+    @org.springframework.beans.factory.annotation.Value("${app.staff.remember-hours:168}")
+    private long staffRememberHours;
 
     public record StaffToken(String accessToken, long expiresIn) {
     }
 
-    public StaffToken login(String email, String password) {
-        AdminUser user = adminUserRepository.findByEmail(email)
+    /** Signs a team member in with their username or email. Remember keeps them signed in for longer. */
+    public StaffToken login(String login, String password, boolean remember) {
+        String key = login == null ? "" : login.trim().toLowerCase();
+        AdminUser user = adminUserRepository.findByUsername(key)
+                .or(() -> adminUserRepository.findByEmail(key))
                 .filter(AdminUser::isPlatformStaff)
                 .filter(AdminUser::isActive)
-                .orElseThrow(() -> new InvalidCredentialsException("Invalid email or password"));
+                .orElse(null);
+        if (user == null) {
+            throw loginThrottle.unknownEmail(key);
+        }
+        loginThrottle.checkNotLocked(user);
         try {
-            authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(email, password));
+            authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(user.getEmail(), password));
         } catch (AuthenticationException ex) {
             log.warn("Failed staff login");
-            throw new InvalidCredentialsException("Invalid email or password");
+            throw loginThrottle.wrongPassword(user);
         }
+        long hours = remember ? staffRememberHours : staffTokenHours;
         String token = jwtTokenProvider.generateStaffAccessToken(User.builder()
                 .username(user.getEmail())
                 .password(user.getPasswordHash())
                 .authorities(Collections.emptyList())
-                .build());
+                .build(), hours * 3_600_000L);
+        TenantContext.runAsRoot(() -> transactionTemplate.executeWithoutResult(status ->
+                adminUserRepository.updateLastLoginAt(user.getId(), java.time.LocalDateTime.now())));
         log.info("Staff signed in: {}", user.getId());
-        return new StaffToken(token, jwtTokenProvider.getAccessTokenExpiration() / 1000);
+        return new StaffToken(token, hours * 3600);
     }
 
     public List<MasjidSummary> listMasjids() {

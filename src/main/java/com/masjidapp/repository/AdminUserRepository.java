@@ -43,6 +43,11 @@ public interface AdminUserRepository extends JpaRepository<AdminUser, UUID> {
     @Query("UPDATE AdminUser u SET u.lastLoginAt = :loginTime, u.failedLoginAttempts = 0 WHERE u.id = :userId")
     void updateLastLoginAt(@Param("userId") UUID userId, @Param("loginTime") LocalDateTime loginTime);
 
+    /** Records the first sign-in; later sign-ins leave it as it is. */
+    @Modifying
+    @Query("UPDATE AdminUser u SET u.firstLoginAt = :at WHERE u.id = :userId AND u.firstLoginAt IS NULL")
+    int markFirstLogin(@Param("userId") UUID userId, @Param("at") LocalDateTime at);
+
     /**
      * Increment failed login attempts
      */

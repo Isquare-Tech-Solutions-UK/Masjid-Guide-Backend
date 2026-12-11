@@ -131,6 +131,7 @@ public class PasswordResetServiceImpl implements PasswordResetService {
                 .orElseThrow(() -> new TokenExpiredException("This link is invalid or has expired"));
 
         admin.setPasswordHash(passwordEncoder.encode(newPassword));
+        admin.passwordChosen(now);
         admin.setFailedLoginAttempts(0);
         admin.setLockedUntil(null);
         adminUserRepository.save(admin);

@@ -85,6 +85,37 @@ public class AdminUser {
     @Column(name = "pending_email_expires_at")
     private LocalDateTime pendingEmailExpiresAt;
 
+    /** Their role at the masjid, e.g. "Chair" (free text from the MG Console). */
+    @Column(name = "role_title", length = 60)
+    private String roleTitle;
+
+    /** True while they still sign in with a temporary password from our team. */
+    @Column(name = "must_change_password", nullable = false)
+    @Builder.Default
+    private boolean mustChangePassword = false;
+
+    /** When the temporary password stops working. */
+    @Column(name = "temp_password_expires_at")
+    private LocalDateTime tempPasswordExpiresAt;
+
+    /** When they last chose their own password. */
+    @Column(name = "password_set_at")
+    private LocalDateTime passwordSetAt;
+
+    @Column(name = "first_login_at")
+    private LocalDateTime firstLoginAt;
+
+    /** Platform staff: their team, e.g. "Onboarding team". */
+    @Column(name = "staff_team", length = 60)
+    private String staffTeam;
+
+    /** They chose their own password: any temporary one is gone. */
+    public void passwordChosen(LocalDateTime at) {
+        mustChangePassword = false;
+        tempPasswordExpiresAt = null;
+        passwordSetAt = at;
+    }
+
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 

@@ -57,8 +57,12 @@ public class AuthServiceImpl implements AuthService {
     public LoginResponse login(LoginRequest request) {
         log.debug("Attempting login for email: {}", request.getEmail());
 
-        // Find user by email
-        AdminUser adminUser = adminUserRepository.findByEmail(request.getEmail()).orElse(null);
+        // Find user by email, or by the username our team gave them (MG Console)
+        String login = request.getEmail().trim();
+        AdminUser adminUser = adminUserRepository.findByEmail(login)
+                .or(() -> adminUserRepository.findByEmail(login.toLowerCase()))
+                .or(() -> adminUserRepository.findByUsername(login.toLowerCase()))
+                .orElse(null);
         if (adminUser == null) {
             throw loginThrottle.unknownEmail(request.getEmail());
         }
@@ -75,13 +79,20 @@ public class AuthServiceImpl implements AuthService {
             // Authenticate using Spring Security
             authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(
-                            request.getEmail(),
+                            adminUser.getEmail(),
                             request.getPassword()
                     )
             );
         } catch (BadCredentialsException e) {
             log.warn("Failed login attempt for email: {}", request.getEmail());
             throw loginThrottle.wrongPassword(adminUser);
+        }
+
+        // A temporary password from our team works for a limited time.
+        if (adminUser.isMustChangePassword() && adminUser.getTempPasswordExpiresAt() != null
+                && adminUser.getTempPasswordExpiresAt().isBefore(LocalDateTime.now())) {
+            throw new InvalidCredentialsException(
+                    "Your temporary password has expired. Ask the Masjid Guide team for a new one.");
         }
 
         // The admin must belong to the masjid this login is for (from the subdomain
@@ -104,7 +115,9 @@ public class AuthServiceImpl implements AuthService {
         saveRefreshToken(adminUser, masjid.getId(), refreshTokenString);
 
         // Update last login timestamp
-        adminUserRepository.updateLastLoginAt(adminUser.getId(), LocalDateTime.now());
+        LocalDateTime now = LocalDateTime.now();
+        adminUserRepository.updateLastLoginAt(adminUser.getId(), now);
+        adminUserRepository.markFirstLogin(adminUser.getId(), now);
 
         log.info("Successful login for user: {}", adminUser.getEmail());
 
@@ -192,6 +205,7 @@ public class AuthServiceImpl implements AuthService {
 
         // Update password
         adminUser.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
+        adminUser.passwordChosen(LocalDateTime.now());
         adminUserRepository.save(adminUser);
 
         // Revoke all existing refresh tokens (security measure)

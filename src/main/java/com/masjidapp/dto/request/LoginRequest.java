@@ -1,6 +1,5 @@
 package com.masjidapp.dto.request;
 
-import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
@@ -14,8 +13,8 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class LoginRequest {
 
-    @NotBlank(message = "Email is required")
-    @Email(message = "Invalid email format")
+    /** Email, or the username our team gave the admin in the MG Console. */
+    @NotBlank(message = "Email or username is required")
     private String email;
 
     @NotBlank(message = "Password is required")
