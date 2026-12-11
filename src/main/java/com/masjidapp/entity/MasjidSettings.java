@@ -1,5 +1,6 @@
 package com.masjidapp.entity;
 
+import com.masjidapp.contentchange.MasjidContent;
 import org.hibernate.annotations.TenantId;
 import com.masjidapp.util.crypto.EncryptedStringConverter;
 import jakarta.persistence.*;
@@ -18,7 +19,7 @@ import java.util.UUID;
 @AllArgsConstructor
 @Builder
 @Table(name = "masjid_settings")
-public class MasjidSettings {
+public class MasjidSettings implements MasjidContent {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)

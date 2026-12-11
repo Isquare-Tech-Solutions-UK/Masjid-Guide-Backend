@@ -2,6 +2,7 @@ package com.masjidapp.tv;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.masjidapp.contentchange.PagesRevalidator;
 import com.masjidapp.email.EmailService;
 import com.masjidapp.entity.AdminUser;
 import com.masjidapp.entity.Masjid;
@@ -23,6 +24,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -47,6 +50,7 @@ class TvDisplayIntegrationTest {
 
     @MockitoBean private EmailService emailService;
     @MockitoBean private FcmService fcmService;
+    @MockitoBean private PagesRevalidator pagesRevalidator;
 
     private Masjid masjid;
     private AdminUser admin;
@@ -167,6 +171,35 @@ class TvDisplayIntegrationTest {
         assertThat(data(delete("/admin/tv/emergency")).at("/emergency").isNull()).isTrue();
         mvc.perform(member(post("/member/tv/heartbeat")).header("X-Screen-Token", screenToken))
                 .andExpect(jsonPath("$.data.emergency").doesNotExist());
+    }
+
+    @Test
+    void savingWhatTheScreenShowsRaisesTheContentVersionButCheckingInDoesNot() throws Exception {
+        String screenToken = pairScreen();
+        long first = contentVersion(screenToken);
+        assertThat(contentVersion(screenToken)).isEqualTo(first);
+
+        clearInvocations(pagesRevalidator);
+        mvc.perform(admin(post("/admin/announcements")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Iftar tonight\",\"message\":\"After Maghrib\"}"))
+                .andExpect(status().isCreated());
+        long afterAnnouncement = contentVersion(screenToken);
+        assertThat(afterAnnouncement).isGreaterThan(first);
+        verify(pagesRevalidator).revalidate(masjid.getSlug());
+
+        data(put("/admin/tv/theme").contentType(MediaType.APPLICATION_JSON).content("{\"theme\":\"teal\"}"));
+        assertThat(contentVersion(screenToken)).isGreaterThan(afterAnnouncement);
+
+        clearInvocations(pagesRevalidator);
+        long settled = contentVersion(screenToken);
+        assertThat(contentVersion(screenToken)).isEqualTo(settled);
+        verify(pagesRevalidator, never()).revalidate(anyString());
+    }
+
+    private long contentVersion(String screenToken) throws Exception {
+        String body = mvc.perform(member(post("/member/tv/heartbeat")).header("X-Screen-Token", screenToken))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(body).at("/data/contentVersion").asLong();
     }
 
     private String pairScreen() throws Exception {

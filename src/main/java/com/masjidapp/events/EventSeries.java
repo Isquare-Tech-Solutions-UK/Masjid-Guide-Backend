@@ -1,5 +1,6 @@
 package com.masjidapp.events;
 
+import com.masjidapp.contentchange.MasjidContent;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -34,7 +35,7 @@ import java.util.stream.Collectors;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class EventSeries {
+public class EventSeries implements MasjidContent {
 
     public enum Frequency { DAILY, WEEKLY, MONTHLY }
 

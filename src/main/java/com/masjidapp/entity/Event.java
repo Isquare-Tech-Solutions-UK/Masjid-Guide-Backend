@@ -1,5 +1,6 @@
 package com.masjidapp.entity;
 
+import com.masjidapp.contentchange.MasjidContent;
 import org.hibernate.annotations.TenantId;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -38,7 +39,7 @@ import org.hibernate.annotations.SQLRestriction;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class Event {
+public class Event implements MasjidContent {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
