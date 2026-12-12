@@ -367,6 +367,15 @@ class StripePerMasjidIntegrationTest {
         verify(webhookService, never()).handlePaymentIntentSucceeded(any());
     }
 
+    @Test
+    void theOldRemoveKeysAddressStillRemovesTheKeys() throws Exception {
+        mvc.perform(admin(delete("/admin/settings/stripe/keys")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.connected").value(false));
+        TenantContext.runAs(masjid.getId(), () -> org.assertj.core.api.Assertions.assertThat(
+                settingsRepository.findByMasjidId(masjid.getId()).orElseThrow().getStripeSecretKey()).isNull());
+    }
+
     private static String intentEvent(UUID masjidId) {
         return """
                 {"id":"evt_%s","object":"event","type":"payment_intent.succeeded","api_version":"2024-06-20",

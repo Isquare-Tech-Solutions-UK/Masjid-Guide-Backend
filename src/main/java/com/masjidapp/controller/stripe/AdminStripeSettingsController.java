@@ -77,10 +77,11 @@ public class AdminStripeSettingsController {
         return ResponseEntity.ok(ApiResponse.success(stripeAccountService.completeConnect(body.code(), body.state())));
     }
 
-    @DeleteMapping
+    @DeleteMapping({"", "/keys"})
     @Operation(summary = "Remove the Stripe keys",
             description = "Owners only. Deletes the saved keys (and disconnects a Stripe Connect account, if any). "
-                    + "Donations stop until an owner adds keys again.")
+                    + "Donations stop until an owner adds keys again. DELETE /keys is the 1.0 address, kept so "
+                    + "an admin dashboard from before the release keeps working.")
     public ResponseEntity<ApiResponse<StripeSettingsResponse>> disconnect() {
         return ResponseEntity.ok(ApiResponse.success(stripeAccountService.disconnect()));
     }
