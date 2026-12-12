@@ -22,4 +22,10 @@ public class DonationOptions {
 
     @Schema(description = "Campaigns may show recent donors (first name and initial only)")
     private Boolean recentDonors;
+
+    @Schema(description = "Read only: Stripe's card fee as a fraction (0.015 for 1.5%), the rate checkout uses")
+    private java.math.BigDecimal feePercent;
+
+    @Schema(description = "Read only: Stripe's fixed card fee in pounds (0.20)")
+    private java.math.BigDecimal feeFixed;
 }

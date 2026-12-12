@@ -44,6 +44,8 @@ public class ConsoleActivity {
     public static final String PAUSE_REMOVE = "pause_remove";
     public static final String EDIT = "edit";
     public static final String CALL_REQUEST = "call_request";
+    /** A masjid admin's own create, edit or delete (see AdminActivityListener). */
+    public static final String ADMIN_CHANGE = com.masjidapp.activity.AdminActivityListener.TYPE;
 
     static final String ENTITY_TYPE = "Masjid";
     private static final int MAX_ENTRIES = 5000;
@@ -90,7 +92,8 @@ public class ConsoleActivity {
                     SELECT l.id, l.created_at, l.masjid_id, l.action, l.new_values::text AS new_v,
                            u.full_name, u.is_platform_staff, u.staff_team
                     FROM audit_logs l LEFT JOIN admin_users u ON u.id = l.user_id
-                    WHERE l.entity_type = 'Masjid' AND (CAST(:m AS uuid) IS NULL OR l.masjid_id = :m)
+                    WHERE (l.entity_type = 'Masjid' OR l.new_values ->> 'type' = 'admin_change')
+                      AND (CAST(:m AS uuid) IS NULL OR l.masjid_id = :m)
                     ORDER BY l.created_at DESC LIMIT :max
                     """, params, rs -> {
                 entries.add(fromAudit(rs, names));

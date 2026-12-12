@@ -6,6 +6,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import com.masjidapp.validation.UkPhone;
+import com.masjidapp.validation.UkPostcode;
 
 import java.util.UUID;
 
@@ -23,10 +25,10 @@ public final class ConsoleRequests {
     }
 
     public record Details(@NotBlank @Size(max = 255) String name,
-                          @Size(max = 40) String phone,
+                          @Size(max = 40) @UkPhone String phone,
                           @Size(max = 200) String address,
                           @Size(max = 80) String city,
-                          @Size(max = 20) String postcode,
+                          @Size(max = 20) @UkPostcode String postcode,
                           @Size(max = 60) String country,
                           @Size(max = 40) String charityNumber,
                           @Email @Size(max = 255) String email) {
@@ -35,7 +37,7 @@ public final class ConsoleRequests {
     public record AdminInput(@NotBlank @Size(max = 100) String fullName,
                              @Size(max = 60) String role,
                              @NotBlank @Email @Size(max = 255) String email,
-                             @Size(max = 30) String mobile,
+                             @Size(max = 30) @UkPhone String mobile,
                              @NotBlank @Size(max = 50) String username,
                              @NotBlank @Size(min = 8, max = 72) String temporaryPassword) {
     }

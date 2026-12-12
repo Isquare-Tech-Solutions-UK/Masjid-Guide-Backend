@@ -54,6 +54,7 @@ public class EventServiceImpl implements EventService {
     private final com.masjidapp.events.EventSeriesService eventSeriesService;
     private final com.masjidapp.tenant.CurrentMasjid currentMasjid;
     private final com.masjidapp.events.EventTypeService eventTypeService;
+    private final jakarta.validation.Validator validator;
 
     @Override
     @Transactional
@@ -79,13 +80,13 @@ public class EventServiceImpl implements EventService {
 
         Event event = Event.builder()
                 .title(request.getTitle())
-                .speaker(request.getSpeaker())
+                .speaker(nullToEmpty(request.getSpeaker()))
                 .date(eventDate)
                 .endDate(eventEndDate)
                 .link(request.getLink())
                 .images(imageUrls)
-                .description(request.getDescription())
-                .venue(request.getVenue())
+                .description(nullToEmpty(request.getDescription()))
+                .venue(nullToEmpty(request.getVenue()))
                 .eventType(eventTypeService.resolve(request.getType()))
                 .status(status)
                 .createdBy(createdBy)
@@ -173,6 +174,7 @@ public class EventServiceImpl implements EventService {
 
             // Set publishedAt when event is first published
             if (requestedStatus == EventStatus.published && currentStatus != EventStatus.published) {
+                requireReadyToPublish(event);
                 event.setPublishedAt(LocalDateTime.now());
                 log.info("Event published for the first time. id={}", eventId);
             }
@@ -246,7 +248,7 @@ public class EventServiceImpl implements EventService {
                 status, upcoming, past, startDate, endDate, search, pageable.getPageNumber(), pageable.getPageSize());
 
         List<Event> allEvents = eventRepository.findAll();
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(currentMasjid.zone());
 
         // Parse status for filtering (do NOT throw on invalid, just ignore)
         final EventStatus statusFilter;
@@ -286,13 +288,12 @@ public class EventServiceImpl implements EventService {
                 })
                 // search title or description
                 .filter(event -> matchesSearch(event, search))
-                // sort by event date DESC
-                .sorted(Comparator.comparing(Event::getDate, Comparator.nullsLast(Comparator.reverseOrder())))
+                .sorted(listOrder(now))
                 .collect(Collectors.toList());
         if (collapseSeries) {
             // Placed by the occurrence shown (the next one), not the series' last.
             filtered = collapseSeries(filtered, now).stream()
-                    .sorted(Comparator.comparing(Event::getDate, Comparator.nullsLast(Comparator.reverseOrder())))
+                    .sorted(listOrder(now))
                     .collect(Collectors.toList());
         }
 
@@ -334,7 +335,7 @@ public class EventServiceImpl implements EventService {
                 upcoming, past, startDate, endDate, pageable.getPageNumber(), pageable.getPageSize());
 
         List<Event> allEvents = eventRepository.findAll();
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(currentMasjid.zone());
 
         List<Event> filtered = allEvents.stream()
                 // published events, and on request ones cancelled after publishing
@@ -358,14 +359,7 @@ public class EventServiceImpl implements EventService {
                     }
                     return true;
                 })
-                // Upcoming: soonest first, so the next event leads (a repeating event's
-                // occurrences share their creation time). Past: latest first.
-                // Otherwise newest created first, as before.
-                .sorted(Boolean.TRUE.equals(upcoming)
-                        ? Comparator.comparing(Event::getDate)
-                        : Boolean.TRUE.equals(past)
-                        ? Comparator.comparing(Event::getDate).reversed()
-                        : Comparator.comparing(Event::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
+                .sorted(listOrder(now))
                 .collect(Collectors.toList());
         if (collapseSeries) {
             filtered = collapseSeries(filtered, now);
@@ -395,6 +389,22 @@ public class EventServiceImpl implements EventService {
      * {@code events}: the next one not yet over and not cancelled, else the next one not yet
      * over, else the last one. One-off events stay as they are.
      */
+    /**
+     * The order of every event list (MG-218, B6): events not over yet first, soonest first;
+     * then past ones, the latest day first. Within one day, always by start time, earliest
+     * first, so 10:00 comes before 19:30 whenever each was added.
+     */
+    static Comparator<Event> listOrder(LocalDateTime now) {
+        java.util.function.Predicate<Event> over =
+                e -> (e.getEndDate() != null ? e.getEndDate() : e.getDate()).isBefore(now);
+        Comparator<Event> byDay = Comparator.comparing(e -> e.getDate().toLocalDate());
+        Comparator<Event> byTime = Comparator.comparing(e -> e.getDate().toLocalTime());
+        return Comparator.<Event, Boolean>comparing(over::test)
+                .thenComparing((a, b) -> over.test(a) ? byDay.compare(b, a) : byDay.compare(a, b))
+                .thenComparing(byTime)
+                .thenComparing(Event::getTitle, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+    }
+
     static List<Event> collapseSeries(List<Event> events, LocalDateTime now) {
         Map<UUID, List<Event>> bySeries = new HashMap<>();
         for (Event event : events) {
@@ -681,6 +691,21 @@ public class EventServiceImpl implements EventService {
         }
     }
 
+    /** A draft is saved with just a title and date; publishing it needs the rest (MG-218, B12). */
+    private void requireReadyToPublish(Event event) {
+        CreateEventRequest check = CreateEventRequest.forPublishCheck(
+                event.getSpeaker(), event.getDescription(), event.getVenue());
+        java.util.Set<jakarta.validation.ConstraintViolation<CreateEventRequest>> violations =
+                validator.validate(check, CreateEventRequest.Publish.class);
+        if (!violations.isEmpty()) {
+            throw new jakarta.validation.ConstraintViolationException(violations);
+        }
+    }
+
+    private static String nullToEmpty(String value) {
+        return value == null ? "" : value;
+    }
+
     private EventStatus resolveStatus(String status) {
         if (!StringUtils.hasText(status)) {
             return EventStatus.draft;
@@ -765,6 +790,7 @@ public class EventServiceImpl implements EventService {
         }
 
         if (requestedStatus == EventStatus.published && currentStatus != EventStatus.published) {
+            requireReadyToPublish(event);
             event.setPublishedAt(LocalDateTime.now());
         }
 
@@ -820,7 +846,7 @@ public class EventServiceImpl implements EventService {
     @Override
     @Transactional(readOnly = true)
     public Map<String, Long> countAdminEvents(String search, boolean collapseSeries) {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(currentMasjid.zone());
         Map<String, Long> counts = new java.util.LinkedHashMap<>();
         counts.put("all", 0L);
         for (EventStatus s : EventStatus.values()) {

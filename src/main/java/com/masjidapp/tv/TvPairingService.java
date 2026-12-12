@@ -111,6 +111,10 @@ public class TvPairingService {
         }
         Masjid masjid = masjidRepository.findById(masjidId)
                 .orElseThrow(() -> new ResourceNotFoundException("Masjid not found"));
+        if (!masjid.isProductScreens()) {
+            masjid.setProductScreens(true); // a screen is connected, so the masjid has Screens (MG-218, B5)
+            masjidRepository.save(masjid);
+        }
         pairing.setMasjidId(masjidId);
         pairing.setPairedBy(adminUserId);
         pairing.setPairedAt(now);

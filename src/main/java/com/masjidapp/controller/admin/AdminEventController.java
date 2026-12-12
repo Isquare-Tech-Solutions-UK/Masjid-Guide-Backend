@@ -64,8 +64,8 @@ public class AdminEventController {
          * The event DTOs are built by hand from multipart params, so Spring never
          * runs their constraints. Validate explicitly; violations become a 400.
          */
-        private <T> void validate(T request) {
-                java.util.Set<ConstraintViolation<T>> violations = validator.validate(request);
+        private <T> void validate(T request, Class<?>... groups) {
+                java.util.Set<ConstraintViolation<T>> violations = validator.validate(request, groups);
                 if (!violations.isEmpty()) {
                         throw new ConstraintViolationException(violations);
                 }
@@ -84,12 +84,12 @@ public class AdminEventController {
         @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
         public ResponseEntity<ApiResponse<EventResponse>> createEvent(
                         @Parameter(description = "Event Title") @RequestParam("title") String title,
-                        @Parameter(description = "Speaker Name") @RequestParam("speaker") String speaker,
+                        @Parameter(description = "Speaker Name") @RequestParam(value = "speaker", required = false) String speaker,
                         @Parameter(description = "Event Date (ISO-8601, e.g. 2025-02-15T18:00:00)") @RequestParam("date") String date,
                         @Parameter(description = "Event End (ISO-8601, e.g. 2025-02-15T20:00:00), must be after date") @RequestParam(value = "endDate", required = false) String endDate,
                         @Parameter(description = "Event/Registration Link") @RequestParam(value = "link", required = false) String link,
-                        @Parameter(description = "Event Description") @RequestParam("description") String description,
-                        @Parameter(description = "Event Venue") @RequestParam("venue") String venue,
+                        @Parameter(description = "Event Description") @RequestParam(value = "description", required = false) String description,
+                        @Parameter(description = "Event Venue") @RequestParam(value = "venue", required = false) String venue,
                         @Parameter(description = "Status (draft, published)", example = "draft") @RequestParam(value = "status", required = false, defaultValue = "draft") String status,
                         @Parameter(description = "Show in the app (default true)") @RequestParam(value = "showOnApp", required = false) Boolean showOnApp,
                         @Parameter(description = "Show on the masjid website (default true)") @RequestParam(value = "showOnWebsite", required = false) Boolean showOnWebsite,
@@ -126,7 +126,9 @@ public class AdminEventController {
                                 .repeatUntil(repeatUntil)
                                 .repeatCount(repeatCount)
                                 .build();
-                validate(request);
+                validate(request, request.publishes()
+                                ? new Class<?>[]{jakarta.validation.groups.Default.class, CreateEventRequest.Publish.class}
+                                : new Class<?>[]{jakarta.validation.groups.Default.class});
 
                 EventResponse eventResponse = eventService.createEvent(request, images,
                                 authRequestContainer.getAdminUser());

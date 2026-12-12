@@ -15,7 +15,7 @@ public final class AccountRequests {
 
     public record Details(
             @NotBlank(message = "Enter your name") @Size(max = 100, message = "Keep it to 100 characters") String fullName,
-            @Size(max = 30, message = "Keep it to 30 characters") String mobile,
+            @Size(max = 30, message = "Keep it to 30 characters") @com.masjidapp.validation.UkPhone String mobile,
             @NotBlank(message = "Enter your email") @Email(message = "Enter a valid email") String email) {
     }
 

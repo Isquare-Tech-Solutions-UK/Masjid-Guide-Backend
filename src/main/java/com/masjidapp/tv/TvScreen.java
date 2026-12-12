@@ -27,7 +27,7 @@ import java.util.UUID;
 public class TvScreen {
 
     /** A screen that hasn't checked in for this long shows as offline. */
-    public static final java.time.Duration ONLINE_WINDOW = java.time.Duration.ofMinutes(10);
+    public static final java.time.Duration ONLINE_WINDOW = java.time.Duration.ofMinutes(5);
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
