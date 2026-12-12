@@ -29,7 +29,7 @@ public class OpenApiConfig {
                 .tags(List.of(
                         new Tag().name("Auth").description("Admin authentication — login, token refresh, logout"),
                         new Tag().name("Admin Settings").description("Masjid profile, payment and settings management"),
-                        new Tag().name("Stripe Settings").description("Connect the masjid's own Stripe account (Stripe Connect)"),
+                        new Tag().name("Stripe Settings").description("The masjid's own Stripe keys, to take donations"),
                         new Tag().name("Campaigns (Admin)").description("Admin campaign management"),
                         new Tag().name("Admin Prayer Times").description("Admin prayer time management"),
                         new Tag().name("Admin Events").description("Admin event management"),
