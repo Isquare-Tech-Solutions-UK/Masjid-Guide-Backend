@@ -126,7 +126,7 @@ public class AuthServiceImpl implements AuthService {
                 .refreshToken(refreshTokenString)  // Include for cookie setting
                 .tokenType("Bearer")
                 .expiresIn(jwtTokenProvider.getAccessTokenExpiration() / 1000) // Convert to seconds
-                .user(AdminUserResponse.fromEntity(adminUser))
+                .user(withRole(AdminUserResponse.fromEntity(adminUser), adminUser.getId(), masjid.getId()))
                 .masjid(MasjidRef.of(masjid))
                 .build();
     }
@@ -187,7 +187,16 @@ public class AuthServiceImpl implements AuthService {
         AdminUser adminUser = adminUserRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
-        return AdminUserResponse.fromEntity(adminUser);
+        UUID masjidId = com.masjidapp.tenant.TenantContext.currentMasjidId().orElse(null);
+        AdminUserResponse response = AdminUserResponse.fromEntity(adminUser);
+        return masjidId == null ? response : withRole(response, userId, masjidId);
+    }
+
+    /** Adds the admin's role at the session's masjid. */
+    private AdminUserResponse withRole(AdminUserResponse response, UUID adminId, UUID masjidId) {
+        membershipRepository.findByAdminUserIdAndMasjidId(adminId, masjidId)
+                .ifPresent(m -> response.setMasjidRole(m.getRole()));
+        return response;
     }
 
     @Override

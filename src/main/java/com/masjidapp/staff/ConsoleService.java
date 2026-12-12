@@ -154,7 +154,7 @@ public class ConsoleService {
             setup.add(new SetupStep("details", "Checked the masjid details", details ? "done" : "not_yet",
                     details ? at(s.getUpdatedAt()) : null, false));
             setup.add(new SetupStep("prayer", "Added prayer times", prayerAt != null ? "done" : "not_yet", prayerAt, false));
-            boolean donations = s != null && s.getStripeKeysUpdatedAt() != null;
+            boolean donations = s != null && com.masjidapp.dto.response.MemberMasjidInfoResponse.donationsEnabled(s);
             setup.add(new SetupStep("donations", "Connected donations", donations ? "done" : "not_yet",
                     donations ? s.getStripeKeysUpdatedAt() : null, true));
 
@@ -296,6 +296,7 @@ public class ConsoleService {
             membershipRepository.save(AdminMasjidMembership.builder()
                     .adminUserId(admin.getId())
                     .masjidId(masjidId)
+                    .role(com.masjidapp.entity.MasjidRole.owner)
                     .invitedBy(actor.staff() == null ? null : actor.staff().getId())
                     .build());
 

@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
 
-/** My account: your details, your password and the admins who can sign in to this masjid. */
+/** My account: your details, your password and the admins who can sign in to this masjid, with their roles. */
 @RestController
 @RequestMapping("/admin/account")
 @RequiredArgsConstructor
@@ -62,26 +62,34 @@ public class AccountController {
     }
 
     @PostMapping("/admins")
-    @Operation(summary = "Invite an admin", description = "They get an email with a link to choose a password (7 days).")
+    @Operation(summary = "Invite an admin", description = "Owners only. They get an email with a link to choose a password (7 days). "
+            + "role is owner or admin (default admin).")
     public ResponseEntity<ApiResponse<AccountView>> invite(@Valid @RequestBody AccountRequests.Invite body) {
         return ResponseEntity.ok(ApiResponse.success(service.invite(auth.getAdminUser(), body)));
     }
 
     @PostMapping("/admins/{id}/resend")
-    @Operation(summary = "Send an invite again, with a fresh 7-day link")
+    @Operation(summary = "Send an invite again, with a fresh 7-day link", description = "Owners only.")
     public ResponseEntity<ApiResponse<AccountView>> resend(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success(service.resend(auth.getAdminUser(), id)));
     }
 
     @DeleteMapping("/admins/{id}")
     @Operation(summary = "Remove an admin or cancel an invite",
-            description = "Signs them out of this masjid at once. Not yourself, and never the last admin.")
+            description = "Owners only. Signs them out of this masjid at once. Not yourself, never the last admin and never the last owner.")
     public ResponseEntity<ApiResponse<AccountView>> remove(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success(service.remove(auth.getAdminUser(), id)));
     }
 
+    @PutMapping("/admins/{id}/role")
+    @Operation(summary = "Make an admin an owner, or an owner an admin",
+            description = "Owners only. The masjid always keeps at least one owner. 403 OWNER_ONLY for admins.")
+    public ResponseEntity<ApiResponse<AccountView>> role(@PathVariable UUID id, @Valid @RequestBody AccountRequests.Role body) {
+        return ResponseEntity.ok(ApiResponse.success(service.changeRole(auth.getAdminUser(), id, body.role())));
+    }
+
     @PostMapping("/admins/{id}/restore")
-    @Operation(summary = "Undo a cancelled invite", description = "Within a minute of cancelling; the same link works again.")
+    @Operation(summary = "Undo a cancelled invite", description = "Owners only. Within a minute of cancelling; the same link works again.")
     public ResponseEntity<ApiResponse<AccountView>> restore(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success(service.restoreInvite(auth.getAdminUser(), id)));
     }

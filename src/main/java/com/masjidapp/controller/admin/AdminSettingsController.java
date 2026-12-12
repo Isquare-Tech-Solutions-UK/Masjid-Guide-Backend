@@ -30,6 +30,7 @@ import org.springframework.web.multipart.MultipartFile;
 public class AdminSettingsController {
 
     private final SettingsService settingsService;
+    private final com.masjidapp.roles.MasjidRoles roles;
 
     @GetMapping
     @Operation(summary = "Get masjid settings",
@@ -50,9 +51,10 @@ public class AdminSettingsController {
 
     @PostMapping("/payment")
     @Operation(summary = "Update payment settings",
-            description = "Update bank and payment configuration")
+            description = "Update bank and payment configuration. Owners only (403 OWNER_ONLY).")
     public ResponseEntity<ApiResponse<MasjidSettingsResponse>> updatePaymentSettings(
             @Valid @RequestBody UpdatePaymentSettingsRequest request) {
+        roles.requireOwner();
         log.info("POST /admin/settings/payment - updating payment settings");
         return ResponseEntity.ok(ApiResponse.success(settingsService.updatePaymentSettings(request)));
     }

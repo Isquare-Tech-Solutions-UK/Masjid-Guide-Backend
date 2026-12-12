@@ -2,8 +2,9 @@
 
 How the mobile app integrates donations with the Masjid App backend.
 
-**Model:** the charity uses its **own** Stripe account. The **backend** creates a
-PaymentIntent with the charity's secret key; the **mobile app** presents Stripe's
+**Model:** the charity uses its **own** Stripe account, connected to the Masjid
+Guide platform with Stripe Connect (MG-223). The **backend** creates a
+PaymentIntent on that connected account (a direct charge); the **mobile app** presents Stripe's
 **Payment Sheet** to collect the card and confirm. The app never handles the secret
 key and never sees raw card data (Stripe's SDK does), so it stays PCI-light.
 
@@ -41,9 +42,14 @@ GET /member/stripe/publishable-key
 X-API-KEY: <member-api-key>
 ```
 ```json
-{ "data": { "publishableKey": "pk_live_..." } }
+{ "data": { "publishableKey": "pk_live_...", "stripeAccountId": "acct_..." } }
 ```
-Use it to initialise the Stripe SDK once when the app starts.
+Use it to initialise the Stripe SDK once when the app starts, **with the
+masjid's connected account**: `Stripe.publishableKey = publishableKey;
+Stripe.stripeAccountId = stripeAccountId;` (Flutter), or
+`loadStripe(publishableKey, { stripeAccount })` on the web. Without the account
+the Payment Sheet can't find the PaymentIntent. `stripeAccountId` is absent for
+a masjid still on keys saved before Stripe Connect.
 
 ### 2) List campaigns
 ```
@@ -70,6 +76,7 @@ Response:
     "donationId":     "9f1f6aa9-...",
     "paymentToken":   "pi_3Tz..._secret_xVv4...",   // ← PaymentIntent client secret (for the Payment Sheet)
     "publishableKey": "pk_live_...",
+    "stripeAccountId": "acct_...",  // start Stripe with this account (absent on legacy keys)
     "amount":         "10.00",   // the donation (masjid receives this)
     "processingFee":  "0.36",    // Stripe fee the donor covers
     "totalCharged":   "10.36",   // what the card is actually charged

@@ -164,6 +164,60 @@ class AccountIntegrationTest {
     }
 
     @Test
+    void ownersManageAdminsAndAMasjidKeepsAnOwner() throws Exception {
+        // The masjid's first admin is its owner; login and /me say so.
+        assertThat(data(get("/admin/account")).at("/me/role").asText()).isEqualTo("owner");
+        assertThat(data(get("/admin/auth/me")).at("/masjidRole").asText()).isEqualTo("owner");
+
+        AdminUser helper = support.createAdmin(masjid, com.masjidapp.entity.MasjidRole.admin);
+        String helperToken = objectMapper.readTree(login(helper.getEmail(), TenantTestSupport.PASSWORD)
+                .getResponse().getContentAsString()).at("/data/accessToken").asText();
+        assertThat(objectMapper.readTree(login(helper.getEmail(), TenantTestSupport.PASSWORD)
+                .getResponse().getContentAsString()).at("/data/user/masjidRole").asText()).isEqualTo("admin");
+
+        // An admin can't invite, remove or promote anyone, nor themselves.
+        mvc.perform(as(helperToken, post("/admin/account/admins")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fullName\":\"X\",\"email\":\"x-" + UUID.randomUUID().toString().substring(0, 6) + "@example.com\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("OWNER_ONLY"));
+        mvc.perform(as(helperToken, delete("/admin/account/admins/" + admin.getId())))
+                .andExpect(status().isForbidden());
+        mvc.perform(as(helperToken, put("/admin/account/admins/" + helper.getId() + "/role"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"role\":\"owner\"}"))
+                .andExpect(status().isForbidden());
+        // But they still see who is on the masjid.
+        mvc.perform(as(helperToken, get("/admin/account")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.me.role").value("admin"));
+
+        // The only owner can't step down or be removed.
+        mvc.perform(admin(put("/admin/account/admins/" + admin.getId() + "/role"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"role\":\"admin\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.details.role").exists());
+
+        // Promote the helper; now the first owner may step down, and the helper can manage admins.
+        JsonNode promoted = data(put("/admin/account/admins/" + helper.getId() + "/role")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"role\":\"owner\"}"));
+        assertThat(promoted.at("/admins/1/role").asText()).isEqualTo("owner");
+        data(put("/admin/account/admins/" + admin.getId() + "/role")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"role\":\"admin\"}"));
+        mvc.perform(admin(post("/admin/account/admins")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fullName\":\"X\",\"email\":\"x@example.com\"}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(as(helperToken, delete("/admin/account/admins/" + admin.getId())))
+                .andExpect(status().isOk());
+
+        // An invite can make someone an owner straight away.
+        String email = "own-" + UUID.randomUUID().toString().substring(0, 8) + "@example.com";
+        JsonNode invited = objectMapper.readTree(mvc.perform(as(helperToken, post("/admin/account/admins"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fullName\":\"New Owner\",\"email\":\"" + email + "\",\"role\":\"owner\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).at("/data");
+        assertThat(invited.at("/admins/1/role").asText()).isEqualTo("owner");
+    }
+
+    @Test
     void onboardingProgressIsSavedUntilFinishedOrSkipped() throws Exception {
         // An admin from before onboarding existed has nothing to save.
         assertThat(data(get("/admin/auth/me")).at("/onboarding").isNull()).isTrue();
@@ -216,6 +270,12 @@ class AccountIntegrationTest {
     private JsonNode data(MockHttpServletRequestBuilder request) throws Exception {
         String body = mvc.perform(admin(request)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         return objectMapper.readTree(body).at("/data");
+    }
+
+    private <T extends MockHttpServletRequestBuilder> T as(String bearer, T request) {
+        String path = request.buildRequest(new org.springframework.mock.web.MockServletContext()).getRequestURI();
+        request.servletPath(path).header("Authorization", "Bearer " + bearer).header(TenantResolutionFilter.HEADER, masjid.getSlug());
+        return request;
     }
 
     private <T extends MockHttpServletRequestBuilder> T admin(T request) {

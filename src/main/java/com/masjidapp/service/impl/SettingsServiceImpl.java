@@ -11,7 +11,7 @@ import com.masjidapp.repository.MasjidRepository;
 import com.masjidapp.repository.SettingsRepository;
 import com.masjidapp.service.S3Service;
 import com.masjidapp.service.SettingsService;
-import com.masjidapp.service.StripeKeyService;
+import com.masjidapp.service.StripeAccountService;
 import com.masjidapp.tenant.TenantContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -36,7 +36,7 @@ import java.util.Set;
 public class SettingsServiceImpl implements SettingsService {
 
     private final SettingsRepository settingsRepository;
-    private final StripeKeyService stripeKeyService;
+    private final StripeAccountService stripeAccountService;
     private final S3Service s3Service;
     private final MasjidRepository masjidRepository;
 
@@ -65,7 +65,7 @@ public class SettingsServiceImpl implements SettingsService {
         MasjidSettings settings = getSettingsEntity();
         log.info("Retrieved masjid settings: id={}", settings.getId());
         MasjidSettingsResponse response = MasjidSettingsResponse.fromEntity(settings);
-        response.setStripe(stripeKeyService.getStatus());
+        response.setStripe(stripeAccountService.getStatus());
         return response;
     }
 
@@ -159,7 +159,7 @@ public class SettingsServiceImpl implements SettingsService {
             }
         }
         MasjidSettingsResponse response = MasjidSettingsResponse.fromEntity(saved);
-        response.setStripe(stripeKeyService.getStatus());
+        response.setStripe(stripeAccountService.getStatus());
         return response;
     }
 

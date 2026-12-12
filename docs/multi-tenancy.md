@@ -10,7 +10,8 @@ in `masjids`; every masjid-owned table carries a `masjid_id`.
 | Source | Used by | Notes |
 |---|---|---|
 | `masjid_id` claim in the admin JWT | Console | Set at login. A header or subdomain naming another masjid gets `403 MASJID_MISMATCH`. A 1.0 token without the claim gets `401 TOKEN_WITHOUT_MASJID`. |
-| `/webhooks/stripe/{masjidId}` | Stripe | Each masjid registers this URL in its own Stripe dashboard. |
+| `/webhooks/stripe/{masjidId}` | Stripe | Legacy: a masjid still on keys saved before Stripe Connect registered this URL in its own Stripe dashboard. |
+| `/webhooks/stripe/connect` | Stripe Connect | Names no masjid: the controller finds it from the event's `account` (`masjid_settings.stripe_account_id`). |
 | `X-Masjid-Id` header (id or slug) | Mobile, TV, website builds | |
 | Host `{slug}.masjidguide.com` | Console and website on a masjid subdomain | Reserved labels (`www`, `api`, `admin`, ...) are not masjids. |
 | `app.tenancy.default-slug` | 1.0 app builds | Empty by default: such requests get `400 MASJID_REQUIRED`. |
@@ -166,15 +167,65 @@ send never reaches another masjid's app.
 `installationId` is a random id (8 to 64 letters, digits, `-`, `_`) that the
 app creates once and keeps. Admin announcement responses carry `readCount`,
 the number of installs that opened it; member responses never do.
-## Donations per masjid (MG-181)
+## Donations per masjid (MG-181, Stripe Connect MG-223)
 
-Each masjid takes donations with its own Stripe account. An admin stores the
-account's keys with `PUT /admin/settings/stripe/keys` (`POST .../keys/check`
-tries them without saving). `GET /admin/settings/stripe` shows the URL to add
-as a webhook endpoint in that Stripe dashboard,
-`{APP_PUBLIC_API_URL}/webhooks/stripe/{masjidId}`, and the three
-`payment_intent.*` events to select. Every intent names its masjid in its
-metadata (`masjidId`), and a webhook ignores intents of another masjid.
+Each masjid takes donations on its own Stripe account, connected to the
+Masjid Guide platform with **Stripe Connect** (Standard accounts, OAuth).
+We store only the account id (`acct_...`), never a masjid's keys, and
+donations are **direct charges** on that account: Stripe's fee comes out of
+the masjid's account and there is no platform fee.
+
+1. An owner presses Connect with Stripe: `POST /admin/settings/stripe/connect`
+   answers with Stripe's page (`url`), carrying a one-time `state` (30 minutes,
+   only its SHA-256 is kept on `masjid_settings`).
+2. They sign in to their existing Stripe account, or create one, and Stripe
+   sends them back to `{APP_CONSOLE_URL}/stripe/callback?code=...&state=...`
+   (or `STRIPE_CONNECT_REDIRECT_URL`).
+3. The dashboard posts both to `POST /admin/settings/stripe/connect/complete`,
+   which exchanges the code for the account id, reads whether the account can
+   take payments (`charges_enabled`) and its name, and **deletes any keys
+   saved before Connect**. An account already connected to another masjid is
+   refused.
+4. `DELETE /admin/settings/stripe` disconnects (and deauthorizes the account).
+
+`GET /admin/settings/stripe` gives `method` (`connect`, `keys` or null),
+`accountId`, `accountName`, `chargesEnabled`, `reconnectNeeded` and
+`canManage` (owners). No endpoint takes keys any more.
+
+The app and website get the platform's publishable key and the masjid's
+`stripeAccountId` (from `GET /member/stripe/publishable-key` and the donate
+response) and must start Stripe with that account
+(`Stripe.stripeAccountId` in Flutter, `loadStripe(pk, { stripeAccount })`).
+
+One platform webhook endpoint, `{APP_PUBLIC_API_URL}/webhooks/stripe/connect`,
+listens to "events on connected accounts": the three `payment_intent.*`
+events, `account.updated` (keeps `charges_enabled` and the name up to date)
+and `account.application.deauthorized` (forgets the account).
+
+**Masjids still on saved keys** (from before MG-223) keep taking donations
+with them, and their own `/webhooks/stripe/{masjidId}` endpoint, until an
+owner connects with Stripe; Donations & bank asks them to.
+
+Every intent names its masjid in its metadata (`masjidId`), and a webhook
+ignores intents of another masjid.
+
+Settings (all needed for Connect; without them Connect is offered as "not
+switched on yet"): `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`,
+`STRIPE_CONNECT_CLIENT_ID` (`ca_...`, Connect → Settings → OAuth, with the
+callback URL above added as a redirect URI), `STRIPE_CONNECT_WEBHOOK_SECRET`.
+
+## Owner and admin roles (MG-223)
+
+`admin_masjid_memberships.role` is `owner` or `admin`. Only owners connect or
+disconnect Stripe, change the bank details (`POST /admin/settings/payment`),
+invite, re-invite and remove admins, and change roles
+(`PUT /admin/account/admins/{id}/role {role}`); anyone else gets
+`403 OWNER_ONLY`. A masjid always keeps at least one owner: the last owner
+can't be removed or step down. The admin our team creates with a masjid is
+its owner, and V31 made the first admin of every existing masjid its owner.
+Invites take an optional `role` (default `admin`). Login, `/admin/auth/me`
+(`masjidRole`) and `/admin/account` (`me.role`, `admins[].role`) say who is
+what.
 
 ## Prayer timetable import (MG-186)
 

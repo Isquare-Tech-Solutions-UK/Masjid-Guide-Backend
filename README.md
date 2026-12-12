@@ -38,6 +38,9 @@ the servers):
 | `LOG_LEVEL_ROOT`, `LOG_LEVEL_APP`, `LOG_LEVEL_SECURITY` | no | Log levels |
 | `LOG_STRUCTURED_FORMAT` | no | Default `logstash` (JSON); set empty for plain text |
 | `STRIPE_FEE_PERCENT`, `STRIPE_FEE_FIXED` | no | Stripe fee gross-up |
+| `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY` | for donations | The Masjid Guide platform's Stripe keys (Stripe Connect, see `docs/multi-tenancy.md`) |
+| `STRIPE_CONNECT_CLIENT_ID`, `STRIPE_CONNECT_WEBHOOK_SECRET` | for donations | Connect OAuth client id (`ca_...`) and the Connect webhook's signing secret |
+| `STRIPE_CONNECT_REDIRECT_URL` | no | Default `{APP_CONSOLE_URL}/stripe/callback` |
 
 ## Docker image
 
