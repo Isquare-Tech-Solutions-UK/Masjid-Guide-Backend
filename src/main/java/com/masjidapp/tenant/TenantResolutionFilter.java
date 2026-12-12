@@ -55,6 +55,12 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
     /** The platform's Stripe Connect webhook: the event names the account, and so the masjid. */
     public static final String CONNECT_WEBHOOK_PATH = "/webhooks/stripe/connect";
 
+    /**
+     * The 1.0 Stripe webhook address, with no masjid in it: its controller finds
+     * the masjid whose signing secret verifies the event.
+     */
+    public static final String UNSCOPED_WEBHOOK_PATH = "/webhooks/stripe";
+
     private static final Pattern WEBHOOK_PATH = Pattern.compile("^/webhooks/stripe/([0-9a-fA-F-]{36})/?$");
 
     private final MasjidRepository masjidRepository;
@@ -181,7 +187,8 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
 
     private static boolean needsMasjid(String path) {
         if (ADMIN_PATHS_WITHOUT_MASJID.contains(path) || path.startsWith(TV_PAIRING_PATH)
-                || path.equals(CONNECT_WEBHOOK_PATH)) {
+                || path.equals(CONNECT_WEBHOOK_PATH)
+                || path.equals(UNSCOPED_WEBHOOK_PATH) || path.equals(UNSCOPED_WEBHOOK_PATH + "/")) {
             return false;
         }
         return path.startsWith("/member/") || path.startsWith("/admin/") || path.startsWith("/webhooks/");

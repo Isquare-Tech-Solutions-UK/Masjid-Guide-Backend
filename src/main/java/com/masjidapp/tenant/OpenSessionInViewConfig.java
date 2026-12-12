@@ -31,6 +31,8 @@ public class OpenSessionInViewConfig implements WebMvcConfigurer {
         interceptor.setEntityManagerFactory(entityManagerFactory);
         registry.addWebRequestInterceptor(interceptor).excludePathPatterns("/staff/**", "/links/**",
                 // The Stripe Connect webhook looks up the masjid as root, then works for it.
-                TenantResolutionFilter.CONNECT_WEBHOOK_PATH);
+                TenantResolutionFilter.CONNECT_WEBHOOK_PATH,
+                // So does the unscoped 1.0 webhook address.
+                TenantResolutionFilter.UNSCOPED_WEBHOOK_PATH, TenantResolutionFilter.UNSCOPED_WEBHOOK_PATH + "/");
     }
 }
