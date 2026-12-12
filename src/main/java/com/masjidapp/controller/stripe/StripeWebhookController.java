@@ -36,7 +36,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 
 @RestController
@@ -113,45 +112,6 @@ public class StripeWebhookController {
             }
         }));
         return ResponseEntity.ok(Map.of("received", true));
-    }
-
-    /**
-     * The address 1.0 (prod before 2.0) gave masjids to add in Stripe: no masjid in
-     * the path. Kept so donations on prod keep being confirmed after the release,
-     * until each masjid moves to {@code /webhooks/stripe/{masjidId}}. The masjid is
-     * the one whose signing secret verifies the event ({@code app.tenancy.default-slug},
-     * when set, narrows it to that masjid).
-     */
-    @PostMapping({"", "/"})
-    @ResponseStatus(HttpStatus.OK)
-    public ResponseEntity<Map<String, Boolean>> unscopedNotification(@RequestBody String request,
-                                                                    @RequestHeader("Stripe-Signature") String stripeSignature) {
-        Optional<UUID> resolved = TenantContext.currentMasjidId();
-        List<MasjidSettings> candidates = TenantContext.runAsRoot(() -> resolved
-                .map(id -> settingsRepository.findByMasjidId(id).stream().toList())
-                .orElseGet(settingsRepository::findAll));
-        for (MasjidSettings settings : candidates) {
-            String secret = settings.getStripeWebhookSecret();
-            if (secret == null || secret.isBlank()) continue;
-            Event event;
-            try {
-                event = Webhook.constructEvent(request, stripeSignature, secret);
-            } catch (SignatureVerificationException e) {
-                continue;
-            }
-            UUID masjidId = settings.getMasjidId();
-            log.info("Stripe webhook (unscoped address) verified: id={} type={} masjid={}", event.getId(), event.getType(), masjidId);
-            TenantContext.runAs(masjidId, () -> inMasjidSession(() -> {
-                try {
-                    processStripeEvent(event);
-                } catch (EventDataObjectDeserializationException e) {
-                    throw new IllegalStateException(e);
-                }
-            }));
-            return ResponseEntity.ok(Map.of("received", true));
-        }
-        log.warn("Stripe webhook on the unscoped address matched no masjid's signing secret — rejecting");
-        throw new MARequestException("Stripe signature verification failed");
     }
 
     // Legacy keys: /webhooks/stripe/{masjidId} is the endpoint a masjid registered in

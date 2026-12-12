@@ -368,33 +368,6 @@ class StripePerMasjidIntegrationTest {
     }
 
     @Test
-    void theUnscopedWebhookAddressFrom1_0FindsTheMasjidBySigningSecret() throws Exception {
-        // Real signing secrets are unique per endpoint; other tests' masjids share WEBHOOK_SECRET.
-        String ownSecret = "whsec_" + UUID.randomUUID().toString().replace("-", "");
-        TenantContext.runAs(masjid.getId(), () -> {
-            MasjidSettings settings = settingsRepository.findByMasjidId(masjid.getId()).orElseThrow();
-            settings.setStripeWebhookSecret(ownSecret);
-            settingsRepository.save(settings);
-        });
-        String payload = intentEvent(masjid.getId());
-        mvc.perform(post("/webhooks/stripe").servletPath("/webhooks/stripe")
-                        .header("Stripe-Signature", signature(payload, ownSecret))
-                        .contentType(MediaType.APPLICATION_JSON).content(payload))
-                .andExpect(status().isOk());
-        verify(webhookService).handlePaymentIntentSucceeded(any());
-    }
-
-    @Test
-    void theUnscopedWebhookAddressRejectsASignatureNoMasjidOwns() throws Exception {
-        String payload = intentEvent(masjid.getId());
-        mvc.perform(post("/webhooks/stripe").servletPath("/webhooks/stripe")
-                        .header("Stripe-Signature", signature(payload, "whsec_nobody"))
-                        .contentType(MediaType.APPLICATION_JSON).content(payload))
-                .andExpect(status().isBadRequest());
-        verify(webhookService, never()).handlePaymentIntentSucceeded(any());
-    }
-
-    @Test
     void theOldRemoveKeysAddressStillRemovesTheKeys() throws Exception {
         mvc.perform(admin(delete("/admin/settings/stripe/keys")))
                 .andExpect(status().isOk())
