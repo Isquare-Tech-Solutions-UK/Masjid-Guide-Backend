@@ -4,11 +4,13 @@ import com.masjidapp.dto.container.AuthRequestContainer;
 import com.masjidapp.dto.response.ApiResponse;
 import com.masjidapp.dto.response.MessageResponse;
 import com.masjidapp.entity.AdminUser;
+import com.masjidapp.plans.PlanService;
 import com.masjidapp.staff.ConsoleRequests.Details;
 import com.masjidapp.staff.ConsoleRequests.EmailLogin;
 import com.masjidapp.staff.ConsoleRequests.NotAFit;
 import com.masjidapp.staff.ConsoleRequests.Onboard;
 import com.masjidapp.staff.ConsoleRequests.Plan;
+import com.masjidapp.staff.ConsoleRequests.PlanFeatures;
 import com.masjidapp.staff.ConsoleRequests.Remove;
 import com.masjidapp.staff.ConsoleRequests.StaffLogin;
 import com.masjidapp.staff.ConsoleRequests.Status;
@@ -59,6 +61,7 @@ public class StaffController {
     private final ConsoleService consoleService;
     private final ConsoleCalls consoleCalls;
     private final ConsoleActivity consoleActivity;
+    private final PlanService planService;
     private final AuthRequestContainer authRequestContainer;
 
     public record InviteRequest(@NotBlank @Email String email) {
@@ -167,13 +170,36 @@ public class StaffController {
         return ResponseEntity.ok(ApiResponse.success(MessageResponse.of("Masjid removed")));
     }
 
-    @Operation(summary = "Change the plan and products")
+    @Operation(summary = "Change the masjid's plan", description = "The masjid gets the new plan's features at once.")
     @PutMapping("/masjids/{id}/plan")
     public ResponseEntity<ApiResponse<MasjidDetail>> changePlan(@PathVariable UUID id,
                                                                 @Valid @RequestBody Plan request,
                                                                 HttpServletRequest http) {
+        return ResponseEntity.ok(ApiResponse.success(consoleService.changePlan(id, request.plan(), actor(http))));
+    }
+
+    // ---- Plans ----
+
+    /** The features every plan can include, and the plans with how many masjids are on each. */
+    public record PlansOverview(List<PlanService.FeatureInfo> features, List<PlanService.PlanWithCount> plans) {
+    }
+
+    @Operation(summary = "Plans and what each includes")
+    @GetMapping("/plans")
+    public ResponseEntity<ApiResponse<PlansOverview>> plans() {
         return ResponseEntity.ok(ApiResponse.success(
-                consoleService.changePlan(id, request.plan(), request.products(), actor(http))));
+                new PlansOverview(PlanService.featureInfo(), planService.withCounts())));
+    }
+
+    @Operation(summary = "Change what a plan includes",
+            description = "On/off features take true or false; limits a whole number, or null for unlimited. "
+                    + "Keys left out keep their value. Applies at once to every masjid on the plan.")
+    @PutMapping("/plans/{key}")
+    public ResponseEntity<ApiResponse<PlanService.PlanWithCount>> updatePlan(@PathVariable String key,
+                                                                            @Valid @RequestBody PlanFeatures request,
+                                                                            HttpServletRequest http) {
+        return ResponseEntity.ok(ApiResponse.success(planService.update(key, request.features(),
+                authRequestContainer.getAdminUser(), http.getRemoteAddr(), http.getHeader("User-Agent"))));
     }
 
     @Operation(summary = "Resend an admin's invitation (older email-invite admins)")

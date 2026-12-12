@@ -1,5 +1,7 @@
 package com.masjidapp.channels;
 
+import com.masjidapp.plans.PlanFeature;
+import com.masjidapp.plans.PlanService;
 import com.masjidapp.entity.Masjid;
 import com.masjidapp.entity.MasjidSettings;
 import com.masjidapp.exception.MARequestException;
@@ -29,7 +31,6 @@ public class ChannelsService {
     /** Colours offered before MG-212 (blue, gold, slate): a masjid that already has one can keep it. */
     static final Set<String> EARLIER_BRAND_COLOURS = Set.of("#1d4ed8", "#8f6806", "#36394a");
     /** The plans a masjid can be on. */
-    static final Set<String> PLANS = Set.of("free", "starter", "pro");
     static final String APP_STORE = "https://apps.apple.com/";
     static final String PLAY_STORE = "https://play.google.com/";
     /** The website looks on offer (Admin "Change the look"; the website draws the same ten). */
@@ -40,6 +41,7 @@ public class ChannelsService {
     private final MasjidRepository masjidRepository;
     private final DeviceRepository deviceRepository;
     private final TvDisplayService tvDisplayService;
+    private final PlanService planService;
 
     @Value("${app.links.public-api-url:https://api.masjidguide.com/api/v1}")
     private String publicApiUrl;
@@ -54,8 +56,10 @@ public class ChannelsService {
         String appName = appNameOf(s);
         String link = shareLink(masjid);
         List<ChannelsOverview.Screen> screens = tvDisplayService.screens();
-        ChannelsOverview.Products products = new ChannelsOverview.Products(masjid.isProductApp(),
-                masjid.isProductPages() || s.isWebsiteEnabled(), masjid.isProductScreens() || !screens.isEmpty());
+        // The plan decides which products the masjid has.
+        PlanService.Plan plan = planService.plan(masjid.getPlan());
+        ChannelsOverview.Products products = new ChannelsOverview.Products(plan.has(PlanFeature.PRODUCT_APP),
+                plan.has(PlanFeature.PRODUCT_PAGES), plan.has(PlanFeature.PRODUCT_SCREENS));
         return new ChannelsOverview(planOf(masjid), products,
                 new ChannelsOverview.App(appName, s.getBrandColour(), s.getAppStatus(), deviceRepository.count(),
                         s.getAppStoreUrl(), s.getPlayStoreUrl(),
@@ -68,8 +72,7 @@ public class ChannelsService {
 
     /** The masjid's plan, lower case; anything unknown counts as free. */
     static String planOf(Masjid masjid) {
-        String plan = masjid.getPlan() == null ? "" : masjid.getPlan().trim().toLowerCase();
-        return PLANS.contains(plan) ? plan : "free";
+        return PlanService.keyOf(masjid.getPlan());
     }
 
     @Transactional
@@ -134,10 +137,6 @@ public class ChannelsService {
         }
         s.setWebsiteEnabled(on);
         settingsRepository.save(s);
-        Masjid masjid = masjid();
-        if (on && !masjid.isProductPages()) {
-            masjid.setProductPages(true); // in use, so the console shows it too (MG-218, B5)
-        }
         log.info("Website switched {} by {}", on ? "on" : "off", by);
         return overview();
     }

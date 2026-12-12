@@ -43,6 +43,8 @@ public class ConsoleActivity {
     public static final String LOGIN = "login";
     public static final String PAUSE_REMOVE = "pause_remove";
     public static final String EDIT = "edit";
+    /** A masjid moved to another plan, or a plan's features changed. */
+    public static final String PLAN = "plan";
     public static final String CALL_REQUEST = "call_request";
     /** A masjid admin's own create, edit or delete (see AdminActivityListener). */
     public static final String ADMIN_CHANGE = com.masjidapp.activity.AdminActivityListener.TYPE;
@@ -154,6 +156,21 @@ public class ConsoleActivity {
                             ref, LOGIN, null));
                 }
             });
+
+            if (masjidId == null) {
+                // Plan settings apply to every masjid on the plan, so they show only in the full log.
+                jdbc.query("""
+                        SELECT c.id, c.created_at, c.summary, u.full_name, u.staff_team
+                        FROM plan_changes c LEFT JOIN admin_users u ON u.id = c.user_id
+                        ORDER BY c.created_at DESC LIMIT :max
+                        """, params, rs -> {
+                    String name = rs.getString("full_name");
+                    Who who = new Who(name != null ? name : "Masjid Guide", "staff",
+                            rs.getString("staff_team") != null ? rs.getString("staff_team") : "Our team");
+                    entries.add(new ActivityEntry("plan-" + rs.getObject("id", UUID.class), instant(rs, "created_at"),
+                            who, rs.getString("summary"), null, PLAN, null));
+                });
+            }
 
             entries.sort(Comparator.comparing(ActivityEntry::at, Comparator.nullsLast(Comparator.reverseOrder())));
             return entries.size() > MAX_ENTRIES ? List.copyOf(entries.subList(0, MAX_ENTRIES)) : entries;
