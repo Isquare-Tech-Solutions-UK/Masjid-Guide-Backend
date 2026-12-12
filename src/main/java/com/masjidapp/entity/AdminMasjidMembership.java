@@ -2,6 +2,8 @@ package com.masjidapp.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -17,8 +19,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
- * Which masjids an admin may manage. 2.0 gives each masjid one admin, but the
- * link is its own table so more admins can be added without a migration.
+ * Which masjids an admin may manage, and their role at each one.
  */
 @Entity
 @Table(name = "admin_masjid_memberships")
@@ -38,6 +39,12 @@ public class AdminMasjidMembership {
 
     @Column(name = "masjid_id", nullable = false)
     private UUID masjidId;
+
+    /** Owner or admin at this masjid; the API checks it (see MasjidRoles). */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)
+    @Builder.Default
+    private MasjidRole role = MasjidRole.admin;
 
     /** The admin who invited them from My account (null when our team set it up). */
     @Column(name = "invited_by")

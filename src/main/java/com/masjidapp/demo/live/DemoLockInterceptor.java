@@ -36,6 +36,7 @@ public class DemoLockInterceptor implements HandlerInterceptor, WebMvcConfigurer
             new Rule(HttpMethod.PUT, "/admin/account/password"),
             new Rule(HttpMethod.POST, "/admin/account/admins/**"),
             new Rule(HttpMethod.DELETE, "/admin/account/admins/**"),
+            new Rule(HttpMethod.PUT, "/admin/account/admins/**"),
             new Rule(HttpMethod.PUT, "/admin/settings/stripe/**"),
             new Rule(HttpMethod.POST, "/admin/settings/stripe/**"),
             new Rule(HttpMethod.DELETE, "/admin/settings/stripe/**"));

@@ -1,6 +1,7 @@
 package com.masjidapp.service.impl;
 
 import com.masjidapp.config.StripeConfig;
+import com.masjidapp.service.StripeAccountService.StripeAccess;
 import com.masjidapp.tenant.TenantContext;
 import com.stripe.exception.StripeException;
 import com.stripe.model.PaymentIntent;
@@ -28,13 +29,14 @@ public class StripeServiceImpl {
     private final StripeConfig stripeConfig;
 
     /**
-     * Creates a PaymentIntent directly on the charity's own Stripe account. The donor always
+     * Creates a PaymentIntent directly on the charity's own Stripe account (a direct
+     * charge on its connected account, or with its legacy keys). The donor always
      * covers Stripe's processing fee (mandatory gross-up), so the charity receives the full
      * donation amount. Returns the data the mobile app needs to present the Stripe Payment Sheet.
      * A non-blank {@code receiptEmail} becomes the PaymentIntent's receipt email.
      */
     public Map<String, String> createPaymentIntent(UUID donationId, String campaignId, String campaignTitle,
-                                                    String secretKey, BigDecimal donationAmount, boolean coverFee,
+                                                    StripeAccess access, BigDecimal donationAmount, boolean coverFee,
                                                     String receiptEmail) throws StripeException {
 
         // Gross-up so the charity nets exactly the donation amount:
@@ -52,11 +54,10 @@ public class StripeServiceImpl {
 
         long amountInPence = totalCharged.multiply(new BigDecimal("100")).longValueExact();
 
-        // Scope this API call to the charity's own secret key (thread-safe; no global Stripe.apiKey).
+        // Scope this API call to the charity's own account (thread-safe; no global Stripe.apiKey).
         // Idempotency key (unique per donation) makes PaymentIntent creation safe to retry without
         // creating duplicate intents — Stripe's recommended practice for all POST/creation calls.
-        RequestOptions requestOptions = RequestOptions.builder()
-                .setApiKey(secretKey)
+        RequestOptions requestOptions = access.options()
                 .setIdempotencyKey("pi_donation_" + donationId)
                 .build();
 
@@ -99,8 +100,8 @@ public class StripeServiceImpl {
      * canceled — the returned status lets the caller reconcile instead of wrongly failing a paid
      * donation. Already-canceled intents are treated as a no-op.
      */
-    public String cancelPaymentIntent(String paymentIntentId, String secretKey) throws StripeException {
-        RequestOptions requestOptions = RequestOptions.builder().setApiKey(secretKey).build();
+    public String cancelPaymentIntent(String paymentIntentId, StripeAccess access) throws StripeException {
+        RequestOptions requestOptions = access.options().build();
         PaymentIntent paymentIntent = PaymentIntent.retrieve(paymentIntentId, requestOptions);
         String status = paymentIntent.getStatus();
 

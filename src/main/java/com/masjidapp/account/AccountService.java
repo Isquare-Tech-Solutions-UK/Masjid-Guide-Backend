@@ -16,6 +16,8 @@ import com.masjidapp.repository.AuditLogRepository;
 import com.masjidapp.repository.PasswordResetTokenRepository;
 import com.masjidapp.repository.RefreshTokenRepository;
 import com.masjidapp.service.PasswordResetService;
+import com.masjidapp.entity.MasjidRole;
+import com.masjidapp.roles.MasjidRoles;
 import com.masjidapp.tenant.CurrentMasjid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -39,8 +41,9 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * My account (Figma 11.03–11.11). Everyone at a masjid has the same access.
- * An email change waits for the new address to be confirmed (24 h); a new
+ * My account (Figma 11.03–11.11). Each admin is an owner or an admin of the
+ * masjid (MG-223): only owners invite, remove and change the role of admins,
+ * and a masjid always keeps at least one owner. An email change waits for the new address to be confirmed (24 h); a new
  * password signs out every other session; an invite link works for 7 days;
  * removing an admin signs them out of this masjid at once, and the last admin
  * can't be removed.
@@ -64,6 +67,7 @@ public class AccountService {
     private final PasswordResetService passwordResetService;
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
+    private final MasjidRoles roles;
 
     @Value("${app.links.console-url:https://admin.masjidguide.com}")
     private String consoleUrl;
@@ -78,7 +82,7 @@ public class AccountService {
         }
         AdminUser fresh = adminUserRepository.findById(me.getId()).orElse(me);
         return new AccountView(new AccountView.Me(fresh.getId(), fresh.getFullName(), fresh.getMobile(), fresh.getEmail(),
-                pendingEmail(fresh, now)), admins);
+                pendingEmail(fresh, now), roles.roleOf(fresh.getId())), admins);
     }
 
     @Transactional
@@ -201,7 +205,9 @@ public class AccountService {
 
     @Transactional
     public AccountView invite(AdminUser me, AccountRequests.Invite r) {
+        roles.requireOwner(me);
         Masjid masjid = currentMasjid.get();
+        MasjidRole role = r.role() == null ? MasjidRole.admin : r.role();
         String email = r.email().trim().toLowerCase(Locale.ROOT);
         AdminUser existing = adminUserRepository.findByEmail(email).orElse(null);
         if (existing != null && membershipRepository.existsByAdminUserIdAndMasjidId(existing.getId(), masjid.getId())) {
@@ -215,7 +221,7 @@ public class AccountService {
                 .passwordHash(passwordEncoder.encode(newToken()))
                 .build());
         membershipRepository.save(AdminMasjidMembership.builder()
-                .adminUserId(admin.getId()).masjidId(masjid.getId()).invitedBy(me.getId()).build());
+                .adminUserId(admin.getId()).masjidId(masjid.getId()).role(role).invitedBy(me.getId()).build());
         if (existing == null || existing.getLastLoginAt() == null) {
             passwordResetService.sendInvite(admin, masjid);
         } else {
@@ -227,13 +233,14 @@ public class AccountService {
                     Masjid Guide
                     """.formatted(admin.getFullName(), me.getFullName(), masjid.getName(), consoleUrl));
         }
-        audit(me, "INVITE", admin, Map.of("email", email));
+        audit(me, "INVITE", admin, Map.of("email", email, "role", role.name()));
         log.info("Admin {} invited to masjid {} by {}", admin.getId(), masjid.getId(), me.getId());
         return view(me);
     }
 
     @Transactional
     public AccountView resend(AdminUser me, UUID adminId) {
+        roles.requireOwner(me);
         AdminUser admin = memberAdmin(adminId);
         passwordResetService.sendInvite(admin, currentMasjid.get());
         return view(me);
@@ -246,6 +253,7 @@ public class AccountService {
      */
     @Transactional
     public AccountView remove(AdminUser me, UUID adminId) {
+        roles.requireOwner(me);
         UUID masjidId = currentMasjid.id();
         if (adminId.equals(me.getId())) {
             throw MARequestException.forField("id", "You can’t remove yourself. Ask another admin, or contact support.");
@@ -254,6 +262,9 @@ public class AccountService {
                 .orElseThrow(() -> new ResourceNotFoundException("That admin isn’t on this masjid"));
         if (membershipRepository.findByMasjidIdOrderByCreatedAtAsc(masjidId).size() <= 1) {
             throw MARequestException.forField("id", "The last admin can’t be removed");
+        }
+        if (m.getRole() == MasjidRole.owner && membershipRepository.countByMasjidIdAndRole(masjidId, MasjidRole.owner) <= 1) {
+            throw MARequestException.forField("id", "The last owner can’t be removed. Make someone else an owner first.");
         }
         AdminUser admin = adminUserRepository.findById(adminId).orElseThrow();
         LocalDateTime now = LocalDateTime.now();
@@ -271,6 +282,7 @@ public class AccountService {
     /** Undo for a cancelled invite: the same link works again, no new email. */
     @Transactional
     public AccountView restoreInvite(AdminUser me, UUID adminId) {
+        roles.requireOwner(me);
         UUID masjidId = currentMasjid.id();
         AdminUser admin = adminUserRepository.findById(adminId)
                 .orElseThrow(() -> new ResourceNotFoundException("That invite can’t be brought back"));
@@ -284,13 +296,48 @@ public class AccountService {
             retired.forEach(t -> t.setUsedAt(null));
             tokenRepository.saveAll(retired);
             membershipRepository.save(AdminMasjidMembership.builder()
-                    .adminUserId(adminId).masjidId(masjidId).invitedBy(me.getId()).build());
+                    .adminUserId(adminId).masjidId(masjidId).role(restoredRole(adminId)).invitedBy(me.getId()).build());
             audit(me, "RESTORE", admin, Map.of("email", admin.getEmail()));
         }
         return view(me);
     }
 
+    /**
+     * Makes an admin an owner, or an owner an admin. Owners only; the masjid
+     * always keeps at least one owner, so the last one can't step down.
+     */
+    @Transactional
+    public AccountView changeRole(AdminUser me, UUID adminId, MasjidRole role) {
+        roles.requireOwner(me);
+        UUID masjidId = currentMasjid.id();
+        AdminMasjidMembership m = membershipRepository.findByAdminUserIdAndMasjidId(adminId, masjidId)
+                .orElseThrow(() -> new ResourceNotFoundException("That admin isn’t on this masjid"));
+        if (m.getRole() == role) {
+            return view(me);
+        }
+        if (m.getRole() == MasjidRole.owner && membershipRepository.countByMasjidIdAndRole(masjidId, MasjidRole.owner) <= 1) {
+            throw MARequestException.forField("role", "A masjid needs at least one owner. Make someone else an owner first.");
+        }
+        MasjidRole before = m.getRole();
+        m.setRole(role);
+        membershipRepository.save(m);
+        AdminUser admin = adminUserRepository.findById(adminId).orElseThrow();
+        audit(me, "ROLE_CHANGE", admin, Map.of("email", admin.getEmail(), "from", before.name(), "to", role.name(),
+                "type", "admin_change", "summary", "Made " + admin.getEmail() + " " + (role == MasjidRole.owner ? "an owner" : "an admin")));
+        log.info("Admin {} is now {} of masjid {} (by {})", adminId, role, masjidId, me.getId());
+        return view(me);
+    }
+
     // ── Helpers ──
+
+    /** The role an undone invite comes back with: the one it was sent with. */
+    private MasjidRole restoredRole(UUID adminId) {
+        return auditLogRepository.findFirstByEntityIdAndActionOrderByCreatedAtDesc(adminId, "INVITE")
+                .map(l -> l.getNewValues() == null ? null : l.getNewValues().get("role"))
+                .filter(r -> MasjidRole.owner.name().equals(String.valueOf(r)))
+                .map(r -> MasjidRole.owner)
+                .orElse(MasjidRole.admin);
+    }
 
     private AccountView.Admin adminOf(AdminUser a, AdminMasjidMembership m, AdminUser me, LocalDateTime now) {
         String status = "active";
@@ -305,7 +352,7 @@ public class AccountService {
             }
         }
         return new AccountView.Admin(a.getId(), a.getFullName(), a.getEmail(), a.getLastLoginAt(), status, invitedAt,
-                a.getId().equals(me.getId()));
+                a.getId().equals(me.getId()), m.getRole());
     }
 
     private AdminUser memberAdmin(UUID adminId) {

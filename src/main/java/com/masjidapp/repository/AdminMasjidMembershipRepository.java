@@ -17,4 +17,8 @@ public interface AdminMasjidMembershipRepository extends JpaRepository<AdminMasj
     java.util.Optional<AdminMasjidMembership> findByAdminUserIdAndMasjidId(UUID adminUserId, UUID masjidId);
 
     List<AdminMasjidMembership> findByAdminUserId(UUID adminUserId);
+
+    long countByMasjidIdAndRole(UUID masjidId, com.masjidapp.entity.MasjidRole role);
+
+    boolean existsByMasjidIdAndRole(UUID masjidId, com.masjidapp.entity.MasjidRole role);
 }

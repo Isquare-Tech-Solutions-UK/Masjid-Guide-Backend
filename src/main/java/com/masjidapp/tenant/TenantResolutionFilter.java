@@ -28,7 +28,9 @@ import java.util.regex.Pattern;
  *   <li>The {@code masjid_id} claim of a valid admin token (set as a request
  *       attribute by {@code JwtAuthenticationFilter}). A header or subdomain
  *       naming a different masjid is refused.</li>
- *   <li>The Stripe webhook path {@code /webhooks/stripe/{masjidId}}.</li>
+ *   <li>The Stripe webhook path {@code /webhooks/stripe/{masjidId}} (legacy keys). The
+ *       Stripe Connect webhook {@code /webhooks/stripe/connect} names no masjid:
+ *       its controller finds the masjid from the event's account.</li>
  *   <li>The {@code X-Masjid-Id} header: a masjid id or slug. Mobile, TV and
  *       website builds send it.</li>
  *   <li>The host: {@code {slug}.masjidguide.com}.</li>
@@ -49,6 +51,9 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
 
     /** Request attribute set for a staff-console token (no masjid). */
     public static final String STAFF_TOKEN_ATTRIBUTE = TenantResolutionFilter.class.getName() + ".staffToken";
+
+    /** The platform's Stripe Connect webhook: the event names the account, and so the masjid. */
+    public static final String CONNECT_WEBHOOK_PATH = "/webhooks/stripe/connect";
 
     private static final Pattern WEBHOOK_PATH = Pattern.compile("^/webhooks/stripe/([0-9a-fA-F-]{36})/?$");
 
@@ -175,7 +180,8 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
             "/admin/auth/confirm-email");
 
     private static boolean needsMasjid(String path) {
-        if (ADMIN_PATHS_WITHOUT_MASJID.contains(path) || path.startsWith(TV_PAIRING_PATH)) {
+        if (ADMIN_PATHS_WITHOUT_MASJID.contains(path) || path.startsWith(TV_PAIRING_PATH)
+                || path.equals(CONNECT_WEBHOOK_PATH)) {
             return false;
         }
         return path.startsWith("/member/") || path.startsWith("/admin/") || path.startsWith("/webhooks/");

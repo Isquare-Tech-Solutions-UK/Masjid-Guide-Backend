@@ -114,7 +114,8 @@ public class LiveDemoService {
                 adminUserRepository.save(admin);
             }
             if (membershipRepository.findByAdminUserIdAndMasjidId(admin.getId(), masjid.getId()).isEmpty()) {
-                membershipRepository.save(AdminMasjidMembership.builder().adminUserId(admin.getId()).masjidId(masjid.getId()).build());
+                membershipRepository.save(AdminMasjidMembership.builder().adminUserId(admin.getId()).masjidId(masjid.getId())
+                        .role(com.masjidapp.entity.MasjidRole.owner).build());
             }
             return masjid.getId();
         }));

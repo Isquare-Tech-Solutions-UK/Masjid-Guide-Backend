@@ -38,6 +38,9 @@ public class AdminUserResponse {
     @JsonProperty("createdAt")
     private LocalDateTime createdAt;
 
+    /** Owner or admin of the masjid this session is for (MG-223). Owners alone change Stripe, bank details and admins. */
+    private com.masjidapp.entity.MasjidRole masjidRole;
+
     /** True while they sign in with a temporary password: they should choose their own. */
     private boolean mustChangePassword;
 

@@ -8,6 +8,9 @@ import java.util.UUID;
 
 @Repository
 public interface AuditLogRepository extends JpaRepository<AuditLog, UUID> {
+
+    /** This masjid's latest entry of one kind about one record (the tenant filter limits it to the masjid). */
+    java.util.Optional<AuditLog> findFirstByEntityIdAndActionOrderByCreatedAtDesc(UUID entityId, String action);
 }
 
 

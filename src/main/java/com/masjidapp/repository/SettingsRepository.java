@@ -11,4 +11,7 @@ import java.util.UUID;
 public interface SettingsRepository extends JpaRepository<MasjidSettings, UUID> {
 
     Optional<MasjidSettings> findByMasjidId(UUID masjidId);
+
+    /** The masjid a connected Stripe account belongs to. Call as root: it looks across masjids. */
+    Optional<MasjidSettings> findByStripeAccountId(String stripeAccountId);
 }

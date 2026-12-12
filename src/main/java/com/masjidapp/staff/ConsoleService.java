@@ -154,7 +154,7 @@ public class ConsoleService {
             boolean wizardDone = admin != null && AdminUser.ONBOARDING_DONE.equals(admin.getOnboardingStatus());
             boolean details = wizardDone || wizardStep > 1
                     || (s != null && (StringUtils.hasText(s.getAbout()) || StringUtils.hasText(s.getLogoUrl())));
-            boolean donations = s != null && s.getStripeKeysUpdatedAt() != null;
+            boolean donations = s != null && com.masjidapp.dto.response.MemberMasjidInfoResponse.donationsEnabled(s);
             String appStatus = s == null ? "not_started" : s.getAppStatus();
             boolean appLive = "live".equals(appStatus);
             boolean pagesLive = s != null && s.isWebsiteEnabled();

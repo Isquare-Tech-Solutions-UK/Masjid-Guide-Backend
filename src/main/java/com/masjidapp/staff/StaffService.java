@@ -162,6 +162,7 @@ public class StaffService {
             membershipRepository.save(AdminMasjidMembership.builder()
                     .adminUserId(admin.getId())
                     .masjidId(masjidId)
+                    .role(com.masjidapp.entity.MasjidRole.owner)
                     .build());
 
             Map<String, Object> values = new LinkedHashMap<>();

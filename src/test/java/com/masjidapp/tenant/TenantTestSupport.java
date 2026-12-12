@@ -3,6 +3,7 @@ package com.masjidapp.tenant;
 import com.masjidapp.entity.AdminMasjidMembership;
 import com.masjidapp.entity.AdminUser;
 import com.masjidapp.entity.Masjid;
+import com.masjidapp.entity.MasjidRole;
 import com.masjidapp.entity.MasjidSettings;
 import com.masjidapp.repository.AdminMasjidMembershipRepository;
 import com.masjidapp.repository.AdminUserRepository;
@@ -45,7 +46,13 @@ public class TenantTestSupport {
         return masjid;
     }
 
+    /** The masjid's first admin is its owner, like a masjid our team sets up. */
     public AdminUser createAdmin(Masjid masjid) {
+        return createAdmin(masjid, membershipRepository.existsByMasjidIdAndRole(masjid.getId(), MasjidRole.owner)
+                ? MasjidRole.admin : MasjidRole.owner);
+    }
+
+    public AdminUser createAdmin(Masjid masjid, MasjidRole role) {
         String email = "admin-" + UUID.randomUUID().toString().substring(0, 8) + "@example.com";
         AdminUser admin = adminUserRepository.save(AdminUser.builder()
                 .email(email)
@@ -56,6 +63,7 @@ public class TenantTestSupport {
         membershipRepository.save(AdminMasjidMembership.builder()
                 .adminUserId(admin.getId())
                 .masjidId(masjid.getId())
+                .role(role)
                 .build());
         return admin;
     }
