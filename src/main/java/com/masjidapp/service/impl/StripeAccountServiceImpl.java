@@ -147,7 +147,8 @@ public class StripeAccountServiceImpl implements StripeAccountService {
         } catch (DataIntegrityViolationException e) {
             throw new MARequestException("That Stripe account is already connected to another masjid. Use the masjid’s own Stripe account.");
         }
-        audit(settings, "STRIPE_CONNECTED", Map.of("accountId", accountId, "mode", settings.getStripeKeyMode()));
+        audit(settings, "STRIPE_CONNECTED", Map.of("accountId", accountId, "mode", settings.getStripeKeyMode(),
+                "type", "admin_change", "summary", "Connected Stripe"));
         log.info("Stripe account {} connected (mode={})", accountId, settings.getStripeKeyMode());
         return toResponse(settings, true);
     }
@@ -174,7 +175,9 @@ public class StripeAccountServiceImpl implements StripeAccountService {
         settings.setStripeKeysUpdatedAt(Instant.now());
         settings.setStripeKeysUpdatedBy(adminName());
         settingsRepository.save(settings);
-        audit(settings, "STRIPE_DISCONNECTED", accountId == null ? Map.of() : Map.of("accountId", accountId));
+        audit(settings, "STRIPE_DISCONNECTED", accountId == null
+                ? Map.of("type", "admin_change", "summary", "Disconnected Stripe")
+                : Map.of("accountId", accountId, "type", "admin_change", "summary", "Disconnected Stripe"));
         log.info("Stripe disconnected — donations off until an owner connects again");
         return toResponse(settings, true);
     }
@@ -217,7 +220,9 @@ public class StripeAccountServiceImpl implements StripeAccountService {
         settings.setStripeKeysUpdatedAt(Instant.now());
         settings.setStripeKeysUpdatedBy("Stripe");
         settingsRepository.save(settings);
-        audit(settings, "STRIPE_DISCONNECTED", accountId == null ? Map.of("by", "stripe") : Map.of("accountId", accountId, "by", "stripe"));
+        audit(settings, "STRIPE_DISCONNECTED", accountId == null
+                ? Map.of("by", "stripe", "type", "admin_change", "summary", "Stripe account disconnected in Stripe")
+                : Map.of("accountId", accountId, "by", "stripe", "type", "admin_change", "summary", "Stripe account disconnected in Stripe"));
         log.info("Stripe account {} disconnected from Stripe's side", accountId);
     }
 

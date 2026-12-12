@@ -322,7 +322,8 @@ public class AccountService {
         m.setRole(role);
         membershipRepository.save(m);
         AdminUser admin = adminUserRepository.findById(adminId).orElseThrow();
-        audit(me, "ROLE_CHANGE", admin, Map.of("email", admin.getEmail(), "from", before.name(), "to", role.name()));
+        audit(me, "ROLE_CHANGE", admin, Map.of("email", admin.getEmail(), "from", before.name(), "to", role.name(),
+                "type", "admin_change", "summary", "Made " + admin.getEmail() + " " + (role == MasjidRole.owner ? "an owner" : "an admin")));
         log.info("Admin {} is now {} of masjid {} (by {})", adminId, role, masjidId, me.getId());
         return view(me);
     }
