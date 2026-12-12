@@ -12,7 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -45,6 +45,7 @@ public class PlanService {
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
+    private final TransactionTemplate transactionTemplate;
 
     private volatile Map<String, Plan> cache;
     private volatile Instant cachedAt = Instant.EPOCH;
@@ -122,12 +123,17 @@ public class PlanService {
      * Saves the features sent for a plan (keys left out keep their value) and
      * records what changed. Applies at once to every masjid on the plan.
      */
-    @Transactional
     public PlanWithCount update(String key, Map<String, Object> changes, AdminUser staff, String ip,
                                 String userAgent) {
         if (!KEYS.contains(key)) {
             throw new ResourceNotFoundException("Plan not found: " + key);
         }
+        TenantContext.runAsRoot(() -> transactionTemplate.executeWithoutResult(tx -> save(key, changes, staff, ip,
+                userAgent)));
+        return withCounts().stream().filter(p -> p.key().equals(key)).findFirst().orElseThrow();
+    }
+
+    private void save(String key, Map<String, Object> changes, AdminUser staff, String ip, String userAgent) {
         Plan current = fresh().get(key);
         Map<String, Object> merged = merge(current.features(), changes);
         String summary = summary(current.name(), current.features(), merged);
@@ -153,10 +159,19 @@ public class PlanService {
                     .addValue("s", summary.length() > 1000 ? summary.substring(0, 997) + "…" : summary)
                     .addValue("o", json(oldValues)).addValue("n", json(newValues))
                     .addValue("ip", ip).addValue("ua", userAgent));
+            // masjids.product_* are each masjid's record of its products: they follow the plan.
+            for (PlanFeature product : List.of(PlanFeature.PRODUCT_APP, PlanFeature.PRODUCT_PAGES,
+                    PlanFeature.PRODUCT_SCREENS)) {
+                if (newValues.containsKey(product.key())) {
+                    String column = "product_" + product.key().substring("product.".length());
+                    jdbc.update("UPDATE masjids SET " + column + " = :on WHERE lower(trim(plan)) = :k"
+                                    + (FREE.equals(key) ? " OR plan IS NULL OR lower(trim(plan)) NOT IN ('free', 'starter', 'pro')" : ""),
+                            new MapSqlParameterSource("on", newValues.get(product.key())).addValue("k", key));
+                }
+            }
             log.info("Plan {} changed by {}: {}", key, by, summary);
             cache = null;
         }
-        return withCounts().stream().filter(p -> p.key().equals(key)).findFirst().orElseThrow();
     }
 
     /**

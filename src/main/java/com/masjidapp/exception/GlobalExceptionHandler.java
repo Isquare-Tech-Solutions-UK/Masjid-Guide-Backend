@@ -215,6 +215,22 @@ public class GlobalExceptionHandler {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN).body(response);
         }
 
+        /** An admin tried something only an owner of the masjid may do (MG-223). */
+        @ExceptionHandler(OwnerOnlyException.class)
+        public ResponseEntity<ErrorResponse> handleOwnerOnly(OwnerOnlyException ex) {
+                log.warn("Owner-only action refused");
+
+                ErrorResponse response = ErrorResponse.builder()
+                                .error(ErrorDetails.builder()
+                                                .code("OWNER_ONLY")
+                                                .message(ex.getMessage())
+                                                .build())
+                                .meta(Meta.now())
+                                .build();
+
+                return ResponseEntity.status(HttpStatus.FORBIDDEN).body(response);
+        }
+
         /**
          * Handle invalid event state
          */

@@ -1,7 +1,7 @@
 package com.masjidapp.controller.member;
 
 import com.masjidapp.dto.response.ApiResponse;
-import com.masjidapp.service.StripeKeyService;
+import com.masjidapp.service.StripeAccountService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -22,19 +22,25 @@ import java.util.Map;
 @SecurityRequirement(name = "apiKeyAuth")
 public class MemberStripeController {
 
-    private final StripeKeyService stripeKeyService;
+    private final StripeAccountService stripeAccountService;
     private final com.masjidapp.service.SettingsService settingsService;
     private final com.masjidapp.config.StripeConfig stripeConfig;
 
     @GetMapping("/publishable-key")
     @Operation(
             summary = "Get Stripe publishable key",
-            description = "Returns the charity's Stripe publishable key so the mobile app can initialise "
-                    + "the Stripe SDK and present the Payment Sheet."
+            description = "The publishable key to initialise the Stripe SDK with, and stripeAccountId: the masjid's "
+                    + "connected Stripe account, to set as the SDK's stripeAccountId (Stripe.js: stripeAccount). "
+                    + "stripeAccountId is absent for a masjid still on keys saved before Stripe Connect."
     )
     public ResponseEntity<ApiResponse<Map<String, String>>> getPublishableKey() {
-        return ResponseEntity.ok(ApiResponse.success(
-                Map.of("publishableKey", stripeKeyService.getPublishableKey())));
+        StripeAccountService.ClientConfig config = stripeAccountService.clientConfig();
+        Map<String, String> data = new java.util.LinkedHashMap<>();
+        data.put("publishableKey", config.publishableKey());
+        if (config.stripeAccountId() != null) {
+            data.put("stripeAccountId", config.stripeAccountId());
+        }
+        return ResponseEntity.ok(ApiResponse.success(data));
     }
 
     @GetMapping("/donation-options")

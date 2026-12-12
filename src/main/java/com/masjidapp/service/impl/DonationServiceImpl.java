@@ -36,6 +36,7 @@ public class DonationServiceImpl implements DonationService {
     private final CampaignRepository campaignRepository;
     private final SettingsRepository settingsRepository;
     private final StripeServiceImpl stripeService;
+    private final com.masjidapp.service.StripeAccountService stripeAccountService;
     private final com.masjidapp.adminnotifications.AdminNotificationService adminNotifications;
 
     @Override
@@ -43,11 +44,8 @@ public class DonationServiceImpl implements DonationService {
     public Map<String, String> donateToCampaign(String campaignId, DonationCreateRequest donationCreateRequest) {
         MasjidSettings settings = settingsRepository.findByMasjidId(TenantContext.requireMasjidId())
                 .orElseThrow(() -> new MARequestException("Masjid settings not configured"));
-        String secretKey = settings.getStripeSecretKey();
-        String publishableKey = settings.getStripePublishableKey();
-        if (secretKey == null || publishableKey == null) {
-            throw new MARequestException("Stripe is not configured. Please add your Stripe keys in Settings.");
-        }
+        com.masjidapp.service.StripeAccountService.StripeAccess access = stripeAccountService.access(settings)
+                .orElseThrow(() -> new MARequestException("This masjid isn’t taking online donations yet."));
 
         try {
             Campaign campaign = campaignRepository.findById(UUID.fromString(campaignId))
@@ -71,7 +69,7 @@ public class DonationServiceImpl implements DonationService {
 
             Donation saved = donationRepository.save(donation);
             Map<String, String> paymentInfo = stripeService.createPaymentIntent(
-                    saved.getId(), campaignId, campaign.getTitle(), secretKey, saved.getAmount(), coverFee,
+                    saved.getId(), campaignId, campaign.getTitle(), access, saved.getAmount(), coverFee,
                     donationCreateRequest.getDonorEmail());
 
             saved.setStripePaymentIntentId(paymentInfo.get("paymentIntentId"));
@@ -84,7 +82,11 @@ public class DonationServiceImpl implements DonationService {
             Map<String, String> response = new HashMap<>();
             response.put("donationId", saved.getId().toString());
             response.put("paymentToken", paymentInfo.get("clientSecret"));
-            response.put("publishableKey", publishableKey);
+            response.put("publishableKey", access.publishableKey());
+            // Direct charge on the masjid's connected account: the client starts Stripe with this account.
+            if (access.stripeAccountId() != null) {
+                response.put("stripeAccountId", access.stripeAccountId());
+            }
             response.put("amount", saved.getAmount().toString());
             response.put("processingFee", paymentInfo.get("processingFee"));
             response.put("totalCharged", paymentInfo.get("totalCharged"));
@@ -201,12 +203,10 @@ public class DonationServiceImpl implements DonationService {
 
         String paymentIntentId = donation.getStripePaymentIntentId();
         if (paymentIntentId != null) {
-            String secretKey = settingsRepository.findByMasjidId(TenantContext.requireMasjidId())
-                    .map(MasjidSettings::getStripeSecretKey)
-                    .orElse(null);
-            if (secretKey != null) {
+            com.masjidapp.service.StripeAccountService.StripeAccess access = stripeAccountService.access().orElse(null);
+            if (access != null) {
                 try {
-                    String piStatus = stripeService.cancelPaymentIntent(paymentIntentId, secretKey);
+                    String piStatus = stripeService.cancelPaymentIntent(paymentIntentId, access);
                     if ("succeeded".equals(piStatus) || "processing".equals(piStatus)) {
                         // Paid between create and cancel — don't fail it; let the succeeded webhook complete it.
                         throw new MARequestException("This donation has already been paid and cannot be canceled");

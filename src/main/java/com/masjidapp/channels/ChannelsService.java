@@ -1,5 +1,6 @@
 package com.masjidapp.channels;
 
+import com.masjidapp.plans.PlanFeature;
 import com.masjidapp.plans.PlanService;
 import com.masjidapp.entity.Masjid;
 import com.masjidapp.entity.MasjidSettings;
@@ -40,6 +41,7 @@ public class ChannelsService {
     private final MasjidRepository masjidRepository;
     private final DeviceRepository deviceRepository;
     private final TvDisplayService tvDisplayService;
+    private final PlanService planService;
 
     @Value("${app.links.public-api-url:https://api.masjidguide.com/api/v1}")
     private String publicApiUrl;
@@ -54,13 +56,18 @@ public class ChannelsService {
         String appName = appNameOf(s);
         String link = shareLink(masjid);
         List<ChannelsOverview.Screen> screens = tvDisplayService.screens();
-        return new ChannelsOverview(planOf(masjid),
+        // The plan decides which products the masjid has.
+        PlanService.Plan plan = planService.plan(masjid.getPlan());
+        ChannelsOverview.Products products = new ChannelsOverview.Products(plan.has(PlanFeature.PRODUCT_APP),
+                plan.has(PlanFeature.PRODUCT_PAGES), plan.has(PlanFeature.PRODUCT_SCREENS));
+        return new ChannelsOverview(planOf(masjid), products,
                 new ChannelsOverview.App(appName, s.getBrandColour(), s.getAppStatus(), deviceRepository.count(),
                         s.getAppStoreUrl(), s.getPlayStoreUrl(),
                         s.getShareMessage() != null ? s.getShareMessage() : defaultMessage(appName, link), link),
                 new ChannelsOverview.Website(s.isWebsiteEnabled(), masjid.getSlug() + "." + websiteDomain,
                         s.getWebsiteLook(), WebsiteSections.of(s), s.getWebsitePublishedAt(), s.getWebsitePublishedBy()),
-                new ChannelsOverview.Tv(s.getTvTheme(), screens));
+                new ChannelsOverview.Tv(s.getTvTheme(), screens),
+                com.masjidapp.onboarding.SetupSteps.wizard(products.app(), products.pages(), products.screens()));
     }
 
     /** The masjid's plan, lower case; anything unknown counts as free. */

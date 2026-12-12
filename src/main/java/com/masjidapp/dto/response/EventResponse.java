@@ -28,10 +28,12 @@ public class EventResponse {
     private String speaker;
 
     @JsonProperty("date")
+    @com.masjidapp.util.WallClock
     private LocalDateTime date;
 
     /** Null for events without an end time. */
     @JsonProperty("endDate")
+    @com.masjidapp.util.WallClock
     private LocalDateTime endDate;
 
     @JsonProperty("link")

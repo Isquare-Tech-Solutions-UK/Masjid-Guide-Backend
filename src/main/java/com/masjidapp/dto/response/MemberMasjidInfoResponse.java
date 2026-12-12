@@ -29,7 +29,7 @@ public class MemberMasjidInfoResponse {
     private MemberCapacity capacity;
     private List<String> services;
     private List<String> facilities;
-    /** True when the masjid can take card donations: its Stripe keys are saved. */
+    /** True when the masjid can take card donations: its Stripe account is connected (or legacy keys are saved). */
     private boolean donationsEnabled;
     /**
      * The masjid website's donate page, for a TV's scan-to-give QR code; a
@@ -147,8 +147,15 @@ public class MemberMasjidInfoResponse {
         }
     }
 
-    /** Online donations are paid on the masjid's own Stripe account, so they need both keys. */
+    /**
+     * Online donations are paid on the masjid's own Stripe account: connected
+     * with Stripe Connect and able to take payments, or (until an owner
+     * reconnects) the keys saved before Connect.
+     */
     public static boolean donationsEnabled(MasjidSettings settings) {
+        if (settings.getStripeAccountId() != null) {
+            return settings.isStripeChargesEnabled();
+        }
         return notBlank(settings.getStripePublishableKey()) && notBlank(settings.getStripeSecretKey());
     }
 

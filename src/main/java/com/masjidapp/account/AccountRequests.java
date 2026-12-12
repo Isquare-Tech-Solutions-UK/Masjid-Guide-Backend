@@ -3,7 +3,9 @@ package com.masjidapp.account;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import com.masjidapp.entity.MasjidRole;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
@@ -15,7 +17,7 @@ public final class AccountRequests {
 
     public record Details(
             @NotBlank(message = "Enter your name") @Size(max = 100, message = "Keep it to 100 characters") String fullName,
-            @Size(max = 30, message = "Keep it to 30 characters") String mobile,
+            @Size(max = 30, message = "Keep it to 30 characters") @com.masjidapp.validation.UkPhone String mobile,
             @NotBlank(message = "Enter your email") @Email(message = "Enter a valid email") String email) {
     }
 
@@ -24,9 +26,14 @@ public final class AccountRequests {
             @NotBlank(message = "Enter a new password") String newPassword) {
     }
 
+    /** role: owner or admin (the default). */
     public record Invite(
             @NotBlank(message = "Enter their name") @Size(max = 100, message = "Keep it to 100 characters") String fullName,
-            @NotBlank(message = "Enter their email") @Email(message = "Enter a valid email") String email) {
+            @NotBlank(message = "Enter their email") @Email(message = "Enter a valid email") String email,
+            MasjidRole role) {
+    }
+
+    public record Role(@NotNull(message = "Choose owner or admin") MasjidRole role) {
     }
 
     /**

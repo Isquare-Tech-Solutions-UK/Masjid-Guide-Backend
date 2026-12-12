@@ -7,8 +7,9 @@ import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
- * Open-session-in-view, as Spring Boot's default, except under /staff/** and
- * /links/** (public links that look up a masjid by slug, then read its rows).
+ * Open-session-in-view, as Spring Boot's default, except under /staff/**,
+ * /links/** (public links that look up a masjid by slug, then read its rows)
+ * and the Stripe Connect webhook (finds the masjid from the event's account).
  * <p>
  * Hibernate fixes a session's masjid when the session opens. A request-wide
  * session opened for a staff request (no masjid) would then be reused by the
@@ -28,6 +29,8 @@ public class OpenSessionInViewConfig implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         OpenEntityManagerInViewInterceptor interceptor = new OpenEntityManagerInViewInterceptor();
         interceptor.setEntityManagerFactory(entityManagerFactory);
-        registry.addWebRequestInterceptor(interceptor).excludePathPatterns("/staff/**", "/links/**");
+        registry.addWebRequestInterceptor(interceptor).excludePathPatterns("/staff/**", "/links/**",
+                // The Stripe Connect webhook looks up the masjid as root, then works for it.
+                TenantResolutionFilter.CONNECT_WEBHOOK_PATH);
     }
 }

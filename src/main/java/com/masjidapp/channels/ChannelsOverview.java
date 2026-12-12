@@ -10,7 +10,16 @@ import java.util.UUID;
  *
  * @param plan the masjid's plan: free, starter or pro (plans are a draft and may change)
  */
-public record ChannelsOverview(String plan, App app, Website website, Tv tv) {
+public record ChannelsOverview(String plan, Products products, App app, Website website, Tv tv,
+                               List<com.masjidapp.onboarding.SetupSteps.Step> setupSteps) {
+
+    /**
+     * Which products the masjid has: the same flags the MG Console shows and sets (MG-218, B5).
+     * A product in use (a screen paired, the website on) is always included.
+     */
+    public record Products(boolean app, boolean pages, boolean screens) {
+    }
+
 
     /**
      * @param status   not_started, in_review or live

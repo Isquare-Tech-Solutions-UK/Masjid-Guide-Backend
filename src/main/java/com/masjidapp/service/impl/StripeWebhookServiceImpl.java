@@ -22,7 +22,7 @@ import java.math.RoundingMode;
 public class StripeWebhookServiceImpl {
 
     private final DonationService donationService;
-    private final SettingsRepository settingsRepository;
+    private final com.masjidapp.service.StripeAccountService stripeAccountService;
     private final com.masjidapp.repository.DonationRepository donationRepository;
     private final com.masjidapp.adminnotifications.AdminNotificationService adminNotifications;
 
@@ -95,16 +95,14 @@ public class StripeWebhookServiceImpl {
 
     private void fetchAndStoreActualFee(PaymentIntent paymentIntent, String donationId) {
         try {
-            String secretKey = settingsRepository.findByMasjidId(TenantContext.requireMasjidId())
-                    .map(s -> s.getStripeSecretKey())
-                    .orElse(null);
+            com.masjidapp.service.StripeAccountService.StripeAccess access = stripeAccountService.access().orElse(null);
 
-            if (secretKey == null || paymentIntent.getLatestCharge() == null) {
-                log.warn("Cannot fetch actual fee — secret key or latest charge missing for donation {}", donationId);
+            if (access == null || paymentIntent.getLatestCharge() == null) {
+                log.warn("Cannot fetch actual fee — Stripe access or latest charge missing for donation {}", donationId);
                 return;
             }
 
-            RequestOptions requestOptions = RequestOptions.builder().setApiKey(secretKey).build();
+            RequestOptions requestOptions = access.options().build();
 
             Charge charge = Charge.retrieve(paymentIntent.getLatestCharge(), requestOptions);
             BalanceTransaction bt = BalanceTransaction.retrieve(charge.getBalanceTransaction(), requestOptions);

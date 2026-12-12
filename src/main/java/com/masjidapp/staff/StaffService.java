@@ -53,7 +53,7 @@ public class StaffService {
 
     /** Donation causes every new masjid starts with. */
     static final List<String> DEFAULT_DONATION_CAUSES =
-            List.of("General", "Masjid Development", "Education & Dawa'h", "Charity & Welfare");
+            List.of("General", "Masjid development", "Education & Da'wah", "Charity & welfare");
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -162,6 +162,7 @@ public class StaffService {
             membershipRepository.save(AdminMasjidMembership.builder()
                     .adminUserId(admin.getId())
                     .masjidId(masjidId)
+                    .role(com.masjidapp.entity.MasjidRole.owner)
                     .build());
 
             Map<String, Object> values = new LinkedHashMap<>();

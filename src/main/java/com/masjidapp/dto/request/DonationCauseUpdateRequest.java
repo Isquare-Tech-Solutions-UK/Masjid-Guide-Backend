@@ -11,7 +11,7 @@ import lombok.NoArgsConstructor;
 public class DonationCauseUpdateRequest {
 
     @NotBlank
-    @Schema(description = "Existing name of the cause to update", example = "Masjid Development")
+    @Schema(description = "Existing name of the cause to update", example = "Masjid development")
     private String oldCause;
 
     @NotBlank

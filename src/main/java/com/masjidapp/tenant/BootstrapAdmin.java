@@ -101,6 +101,8 @@ public class BootstrapAdmin implements ApplicationRunner {
             membershipRepository.save(AdminMasjidMembership.builder()
                     .adminUserId(admin.getId())
                     .masjidId(masjid.getId())
+                    .role(membershipRepository.existsByMasjidIdAndRole(masjid.getId(), com.masjidapp.entity.MasjidRole.owner)
+                            ? com.masjidapp.entity.MasjidRole.admin : com.masjidapp.entity.MasjidRole.owner)
                     .build());
         }
     }

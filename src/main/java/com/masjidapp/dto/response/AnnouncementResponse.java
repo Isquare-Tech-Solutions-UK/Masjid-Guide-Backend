@@ -20,6 +20,7 @@ public class AnnouncementResponse {
     private String title;
     private String message;
     private String status;
+    @com.masjidapp.util.WallClock
     private LocalDateTime scheduledAt;
     private Boolean notificationSent;
     private LocalDateTime notificationSentAt;

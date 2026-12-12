@@ -1,6 +1,7 @@
 package com.masjidapp.dto.request;
 
 import com.masjidapp.entity.MasjidSettings;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
@@ -28,8 +29,10 @@ public class UpdateMasjidSettingsRequest {
     @Size(max = 40, message = "Keep the charity number to 40 characters")
     private String charityNumber;
 
+    @Valid
     private MasjidSettings.Address address;
 
+    @Valid
     private MasjidSettings.Contact contact;
 
     private MasjidSettings.Location location;

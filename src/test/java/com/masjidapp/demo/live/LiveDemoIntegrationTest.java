@@ -89,7 +89,7 @@ class LiveDemoIntegrationTest {
                         .header(TenantResolutionFilter.HEADER, "demo-test").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"fullName\":\"X\",\"email\":\"x@example.com\"}"))
                 .andExpect(status().isForbidden());
-        mvc.perform(put("/admin/settings/stripe/keys").servletPath("/admin/settings/stripe/keys").header("Authorization", "Bearer " + token)
+        mvc.perform(post("/admin/settings/stripe/connect").servletPath("/admin/settings/stripe/connect").header("Authorization", "Bearer " + token)
                         .header(TenantResolutionFilter.HEADER, "demo-test").contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isForbidden());
         mvc.perform(get("/admin/account").servletPath("/admin/account").header("Authorization", "Bearer " + token)

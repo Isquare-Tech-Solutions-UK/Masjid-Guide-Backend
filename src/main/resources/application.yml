@@ -181,6 +181,13 @@ app:
     # the fee so the charity nets the full donation). Not a platform fee.
     fee-percent: ${STRIPE_FEE_PERCENT:0.015}
     fee-fixed: ${STRIPE_FEE_FIXED:0.20}
+    # Stripe Connect (MG-223): the Masjid Guide platform account. Masjids
+    # connect their own Stripe account to it; no masjid keys are stored.
+    secret-key: ${STRIPE_SECRET_KEY:}
+    publishable-key: ${STRIPE_PUBLISHABLE_KEY:}
+    connect-client-id: ${STRIPE_CONNECT_CLIENT_ID:}
+    connect-webhook-secret: ${STRIPE_CONNECT_WEBHOOK_SECRET:}
+    connect-redirect-url: ${STRIPE_CONNECT_REDIRECT_URL:}
   encryption:
     # Base64-encoded 256-bit AES key used to encrypt the charity's Stripe secret key
     # and webhook signing secret at rest. Required, no default: it MUST be set per

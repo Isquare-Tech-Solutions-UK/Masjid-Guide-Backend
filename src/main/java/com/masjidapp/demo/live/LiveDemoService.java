@@ -114,7 +114,8 @@ public class LiveDemoService {
                 adminUserRepository.save(admin);
             }
             if (membershipRepository.findByAdminUserIdAndMasjidId(admin.getId(), masjid.getId()).isEmpty()) {
-                membershipRepository.save(AdminMasjidMembership.builder().adminUserId(admin.getId()).masjidId(masjid.getId()).build());
+                membershipRepository.save(AdminMasjidMembership.builder().adminUserId(admin.getId()).masjidId(masjid.getId())
+                        .role(com.masjidapp.entity.MasjidRole.owner).build());
             }
             return masjid.getId();
         }));
@@ -231,11 +232,11 @@ public class LiveDemoService {
 
     private void seedCampaigns(UUID masjidId) {
         LocalDate today = LocalDate.now(clock.withZone(ZONE));
-        campaign(masjidId, "Youth Centre Fund", "A space for our young people to learn, play and pray.", "Masjid Development",
+        campaign(masjidId, "Youth Centre Fund", "A space for our young people to learn, play and pray.", "Masjid development",
                 8000, 3360, 84, today.plusDays(12), true);
-        campaign(masjidId, "Winter Warmth Appeal", "Blankets, coats and hot meals for families in need this winter.", "Charity & Welfare",
+        campaign(masjidId, "Winter Warmth Appeal", "Blankets, coats and hot meals for families in need this winter.", "Charity & welfare",
                 2500, 1700, 61, today.plusDays(24), false);
-        campaign(masjidId, "New Wudu Area", "A bigger, accessible wudu area for brothers and sisters.", "Masjid Development",
+        campaign(masjidId, "New Wudu Area", "A bigger, accessible wudu area for brothers and sisters.", "Masjid development",
                 15000, 3720, 95, null, false);
     }
 

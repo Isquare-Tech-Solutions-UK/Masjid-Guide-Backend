@@ -11,7 +11,11 @@ import com.masjidapp.service.impl.StripeWebhookServiceImpl;
 import com.masjidapp.tenant.TenantContext;
 import com.masjidapp.tenant.TenantResolutionFilter;
 import com.masjidapp.tenant.TenantTestSupport;
-import com.stripe.model.Balance;
+import com.masjidapp.entity.MasjidRole;
+import com.stripe.model.Account;
+import com.stripe.model.oauth.TokenResponse;
+import com.stripe.net.ApiResource;
+import com.stripe.net.OAuth;
 import com.stripe.net.RequestOptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.mockito.MockedStatic;
@@ -22,6 +26,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -35,6 +40,8 @@ import java.util.UUID;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -42,13 +49,22 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Each masjid takes donations with its own Stripe account and its own webhook endpoint. */
+/**
+ * Each masjid takes donations on its own Stripe account, connected with Stripe
+ * Connect (MG-223); keys saved before Connect keep working until an owner connects.
+ */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@TestPropertySource(properties = {
+        "app.stripe.secret-key=sk_test_platform",
+        "app.stripe.publishable-key=pk_test_platform",
+        "app.stripe.connect-client-id=ca_test_platform",
+        "app.stripe.connect-webhook-secret=whsec_test_connect"})
 class StripePerMasjidIntegrationTest {
 
     private static final String WEBHOOK_SECRET = "whsec_test_secret";
+    private static final String CONNECT_WEBHOOK_SECRET = "whsec_test_connect";
 
     @Autowired private MockMvc mvc;
     @Autowired private ObjectMapper objectMapper;
@@ -74,46 +90,147 @@ class StripePerMasjidIntegrationTest {
     }
 
     @Test
-    void statusShowsTheMasjidsWebhookUrlAndEvents() throws Exception {
+    void savedKeysKeepWorkingButAskForReconnectAndAreNeverReturned() throws Exception {
+        saveLegacyKeys();
         mvc.perform(admin(get("/admin/settings/stripe")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.webhookUrl")
-                        .value("https://api.masjidguide.com/api/v1/webhooks/stripe/" + masjid.getId()))
-                .andExpect(jsonPath("$.data.webhookEvents[0]").value("payment_intent.succeeded"))
-                .andExpect(jsonPath("$.data.webhookEvents.length()").value(3));
+                .andExpect(jsonPath("$.data.connected").value(true))
+                .andExpect(jsonPath("$.data.method").value("keys"))
+                .andExpect(jsonPath("$.data.reconnectNeeded").value(true))
+                .andExpect(jsonPath("$.data.canManage").value(true))
+                .andExpect(jsonPath("$.data.publishableKey").doesNotExist())
+                .andExpect(jsonPath("$.data.secretKeyLast4").doesNotExist());
+        String path = "/member/stripe/publishable-key";
+        mvc.perform(get(path).servletPath(path).header("X-API-KEY", "test-member-key").header(TenantResolutionFilter.HEADER, masjid.getSlug()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.publishableKey").value("pk_test_old"))
+                .andExpect(jsonPath("$.data.stripeAccountId").doesNotExist());
     }
 
     @Test
-    void checkingKeysExplainsWhatIsWrongWithoutSaving() throws Exception {
-        mvc.perform(admin(post("/admin/settings/stripe/keys/check"))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"publishableKey\":\"nope\",\"secretKey\":\"sk_test_x\"}"))
+    void noEndpointTakesStripeKeysAnyMore() throws Exception {
+        int put = mvc.perform(admin(put("/admin/settings/stripe/keys")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"publishableKey\":\"pk_test_x\",\"secretKey\":\"sk_test_x\"}"))
+                .andReturn().getResponse().getStatus();
+        int check = mvc.perform(admin(post("/admin/settings/stripe/keys/check")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"publishableKey\":\"pk_test_x\",\"secretKey\":\"sk_test_x\"}"))
+                .andReturn().getResponse().getStatus();
+        org.assertj.core.api.Assertions.assertThat(put).isGreaterThanOrEqualTo(400);
+        org.assertj.core.api.Assertions.assertThat(check).isGreaterThanOrEqualTo(400);
+        TenantContext.runAs(masjid.getId(), () -> org.assertj.core.api.Assertions.assertThat(
+                settingsRepository.findByMasjidId(masjid.getId()).orElseThrow().getStripeSecretKey()).isNull());
+    }
+
+    @Test
+    void connectingStoresOnlyTheAccountAndDeletesSavedKeys() throws Exception {
+        saveLegacyKeys();
+        String url = objectMapper.readTree(mvc.perform(admin(post("/admin/settings/stripe/connect")))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).at("/data/url").asText();
+        org.assertj.core.api.Assertions.assertThat(url)
+                .startsWith("https://connect.stripe.com/oauth/authorize?")
+                .contains("client_id=ca_test_platform", "scope=read_write", "redirect_uri=");
+        String state = java.net.URLDecoder.decode(url.replaceAll(".*[?&]state=([^&]+).*", "$1"), StandardCharsets.UTF_8);
+
+        try (MockedStatic<OAuth> oauth = Mockito.mockStatic(OAuth.class);
+             MockedStatic<Account> account = Mockito.mockStatic(Account.class)) {
+            oauth.when(() -> OAuth.token(any(), any(RequestOptions.class))).thenReturn(ApiResource.GSON.fromJson(
+                    "{\"stripe_user_id\":\"acct_123\",\"livemode\":false,\"scope\":\"read_write\"}", TokenResponse.class));
+            account.when(() -> Account.retrieve(eq("acct_123"), any(RequestOptions.class))).thenReturn(ApiResource.GSON.fromJson(
+                    "{\"id\":\"acct_123\",\"object\":\"account\",\"charges_enabled\":true,\"business_profile\":{\"name\":\"Masjid Stripe Trust\"}}", Account.class));
+
+            mvc.perform(admin(post("/admin/settings/stripe/connect/complete")).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"code\":\"ac_1\",\"state\":\"someone-elses\"}"))
+                    .andExpect(status().isBadRequest());
+
+            mvc.perform(admin(post("/admin/settings/stripe/connect/complete")).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"code\":\"ac_1\",\"state\":\"" + state + "\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.connected").value(true))
+                    .andExpect(jsonPath("$.data.method").value("connect"))
+                    .andExpect(jsonPath("$.data.accountId").value("acct_123"))
+                    .andExpect(jsonPath("$.data.accountName").value("Masjid Stripe Trust"))
+                    .andExpect(jsonPath("$.data.keyMode").value("test"))
+                    .andExpect(jsonPath("$.data.reconnectNeeded").value(false));
+
+            // The state works once.
+            mvc.perform(admin(post("/admin/settings/stripe/connect/complete")).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"code\":\"ac_1\",\"state\":\"" + state + "\"}"))
+                    .andExpect(status().isBadRequest());
+        }
+        TenantContext.runAs(masjid.getId(), () -> {
+            MasjidSettings saved = settingsRepository.findByMasjidId(masjid.getId()).orElseThrow();
+            org.assertj.core.api.Assertions.assertThat(saved.getStripeAccountId()).isEqualTo("acct_123");
+            org.assertj.core.api.Assertions.assertThat(saved.getStripeSecretKey()).isNull();
+            org.assertj.core.api.Assertions.assertThat(saved.getStripeWebhookSecret()).isNull();
+            org.assertj.core.api.Assertions.assertThat(saved.getStripePublishableKey()).isNull();
+        });
+        String path = "/member/stripe/publishable-key";
+        mvc.perform(get(path).servletPath(path).header("X-API-KEY", "test-member-key").header(TenantResolutionFilter.HEADER, masjid.getSlug()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.publishableKey").value("pk_test_platform"))
+                .andExpect(jsonPath("$.data.stripeAccountId").value("acct_123"));
+
+        try (MockedStatic<OAuth> oauth = Mockito.mockStatic(OAuth.class)) {
+            mvc.perform(admin(delete("/admin/settings/stripe")))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.connected").value(false))
+                    .andExpect(jsonPath("$.data.method").doesNotExist());
+            oauth.verify(() -> OAuth.deauthorize(any(), any(RequestOptions.class)));
+        }
+    }
+
+    @Test
+    void onlyOwnersChangeStripeAndBankDetails() throws Exception {
+        AdminUser helper = support.createAdmin(masjid, MasjidRole.admin);
+        String token = tokenFor(helper);
+        mvc.perform(as(token, get("/admin/settings/stripe")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.canManage").value(false));
+        mvc.perform(as(token, post("/admin/settings/stripe/connect")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("OWNER_ONLY"));
+        mvc.perform(as(token, delete("/admin/settings/stripe")))
+                .andExpect(status().isForbidden());
+        mvc.perform(as(token, post("/admin/settings/payment")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"bankAccountName\":\"Someone else\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("OWNER_ONLY"));
+        // Everything else stays open to admins.
+        mvc.perform(as(token, patch("/admin/settings/donations")).contentType(MediaType.APPLICATION_JSON).content("{\"anonymous\":false}"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void connectWebhookFindsTheMasjidFromTheAccount() throws Exception {
+        TenantContext.runAs(masjid.getId(), () -> {
+            MasjidSettings settings = settingsRepository.findByMasjidId(masjid.getId()).orElseThrow();
+            settings.setStripeAccountId("acct_" + masjid.getId().toString().substring(0, 8));
+            settings.setStripeChargesEnabled(true);
+            settingsRepository.save(settings);
+        });
+        String account = "acct_" + masjid.getId().toString().substring(0, 8);
+
+        mvc.perform(connectWebhook(intentEvent(masjid.getId(), "acct_nobody"))).andExpect(status().isOk());
+        verify(webhookService, never()).handlePaymentIntentSucceeded(any());
+
+        mvc.perform(connectWebhook(intentEvent(masjid.getId(), account))).andExpect(status().isOk());
+        verify(webhookService).handlePaymentIntentSucceeded(any());
+
+        String bad = intentEvent(masjid.getId(), account);
+        mvc.perform(post(CONNECT_PATH).servletPath(CONNECT_PATH).header("Stripe-Signature", signature(bad, WEBHOOK_SECRET))
+                        .contentType(MediaType.APPLICATION_JSON).content(bad))
                 .andExpect(status().isBadRequest());
-        mvc.perform(admin(post("/admin/settings/stripe/keys/check"))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"publishableKey\":\"pk_live_x\",\"secretKey\":\"sk_test_x\"}"))
-                .andExpect(status().isBadRequest());
-        mvc.perform(admin(get("/admin/settings/stripe")))
-                .andExpect(jsonPath("$.data.connected").value(false));
+
+        String deauthorized = """
+                {"id":"evt_d","object":"event","type":"account.application.deauthorized","api_version":"2024-06-20",
+                 "account":"%s","data":{"object":{"id":"ca_test_platform","object":"application"}}}
+                """.formatted(account);
+        mvc.perform(connectWebhook(deauthorized)).andExpect(status().isOk());
+        TenantContext.runAs(masjid.getId(), () -> org.assertj.core.api.Assertions.assertThat(
+                settingsRepository.findByMasjidId(masjid.getId()).orElseThrow().getStripeAccountId()).isNull());
     }
 
-    @Test
-    void keyMistakesComeBackOnTheirField() throws Exception {
-        mvc.perform(admin(post("/admin/settings/stripe/keys/check"))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"publishableKey\":\"nope\",\"secretKey\":\"sk_test_x\"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error.details.publishableKey").exists());
-        // No secret key is saved yet, so leaving it empty is an error on that field.
-        mvc.perform(admin(put("/admin/settings/stripe/keys"))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"publishableKey\":\"pk_test_x\"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error.details.secretKey").exists());
-    }
-
-    @Test
-    void updatingKeepsTheSavedSecretsAndRecordsWhoChangedThem() throws Exception {
+    private void saveLegacyKeys() {
         TenantContext.runAs(masjid.getId(), () -> {
             MasjidSettings settings = settingsRepository.findByMasjidId(masjid.getId()).orElseThrow();
             settings.setStripePublishableKey("pk_test_old");
@@ -121,17 +238,6 @@ class StripePerMasjidIntegrationTest {
             settings.setStripeKeyMode("test");
             settingsRepository.save(settings);
         });
-        try (MockedStatic<Balance> balance = Mockito.mockStatic(Balance.class)) {
-            balance.when(() -> Balance.retrieve(any(RequestOptions.class))).thenReturn(new Balance());
-            mvc.perform(admin(put("/admin/settings/stripe/keys"))
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"publishableKey\":\"pk_test_new\",\"secretKey\":\"\",\"webhookSecret\":\"\"}"))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.publishableKey").value("pk_test_new"))
-                    .andExpect(jsonPath("$.data.secretKeyLast4").value("4f2a"))
-                    .andExpect(jsonPath("$.data.webhookConfigured").value(true))
-                    .andExpect(jsonPath("$.data.keysUpdatedBy").value(admin.getFullName() != null ? admin.getFullName() : admin.getEmail()));
-        }
     }
 
     @Test
@@ -179,6 +285,22 @@ class StripePerMasjidIntegrationTest {
                 """.formatted(UUID.randomUUID(), masjidId, UUID.randomUUID());
     }
 
+    private static String intentEvent(UUID masjidId, String account) {
+        return """
+                {"id":"evt_%s","object":"event","type":"payment_intent.succeeded","api_version":"2024-06-20","account":"%s",
+                 "data":{"object":{"id":"pi_1","object":"payment_intent","status":"succeeded",
+                   "metadata":{"masjidId":"%s","donationId":"%s","campaignId":"c","donationAmount":"5.00"}}}}
+                """.formatted(UUID.randomUUID(), account, masjidId, UUID.randomUUID());
+    }
+
+    private static final String CONNECT_PATH = "/webhooks/stripe/connect";
+
+    private MockHttpServletRequestBuilder connectWebhook(String payload) throws Exception {
+        return post(CONNECT_PATH).servletPath(CONNECT_PATH)
+                .header("Stripe-Signature", signature(payload, CONNECT_WEBHOOK_SECRET))
+                .contentType(MediaType.APPLICATION_JSON).content(payload);
+    }
+
     private MockHttpServletRequestBuilder webhook(String payload) throws Exception {
         String path = "/webhooks/stripe/" + masjid.getId();
         return post(path).servletPath(path)
@@ -200,6 +322,23 @@ class StripePerMasjidIntegrationTest {
         return request.servletPath(path)
                 .header("Authorization", "Bearer " + adminToken())
                 .header(TenantResolutionFilter.HEADER, masjid.getSlug());
+    }
+
+    private MockHttpServletRequestBuilder as(String token, MockHttpServletRequestBuilder request) {
+        String path = request.buildRequest(new org.springframework.mock.web.MockServletContext()).getRequestURI();
+        return request.servletPath(path)
+                .header("Authorization", "Bearer " + token)
+                .header(TenantResolutionFilter.HEADER, masjid.getSlug());
+    }
+
+    private String tokenFor(AdminUser who) throws Exception {
+        String body = mvc.perform(post("/admin/auth/login").servletPath("/admin/auth/login")
+                        .header(TenantResolutionFilter.HEADER, masjid.getSlug())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + who.getEmail() + "\",\"password\":\"" + TenantTestSupport.PASSWORD + "\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(body).at("/data/accessToken").asText();
     }
 
     private String adminToken() throws Exception {

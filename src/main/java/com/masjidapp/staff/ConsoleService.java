@@ -1,7 +1,9 @@
 package com.masjidapp.staff;
 
+import com.masjidapp.onboarding.SetupSteps;
 import com.masjidapp.plans.PlanFeature;
 import com.masjidapp.plans.PlanService;
+import com.masjidapp.validation.UkFormats;
 import com.masjidapp.demo.DemoBooking;
 import com.masjidapp.demo.DemoBookingRepository;
 import com.masjidapp.demo.live.LiveDemoProperties;
@@ -139,38 +141,46 @@ public class ConsoleService {
             Instant screenAt = jdbc.query("SELECT min(paired_at) AS at FROM tv_screens WHERE masjid_id = :m", p,
                     rs -> rs.next() ? instant(rs, "at") : null);
 
+            // The shared step list (SetupSteps), with each step's state for this masjid.
             List<SetupStep> setup = new ArrayList<>();
             boolean ownPassword = admin != null && !admin.isMustChangePassword() && admin.getPasswordSetAt() != null;
-            setup.add(new SetupStep("password", "Signed in and set their own password",
-                    ownPassword ? "done" : admin != null && admin.getFirstLoginAt() != null ? "in_progress" : "not_yet",
-                    ownPassword ? at(admin.getPasswordSetAt()) : null, false));
-            boolean details = s != null && (StringUtils.hasText(s.getAbout()) || StringUtils.hasText(s.getLogoUrl()));
-            setup.add(new SetupStep("details", "Checked the masjid details", details ? "done" : "not_yet",
-                    details ? at(s.getUpdatedAt()) : null, false));
-            setup.add(new SetupStep("prayer", "Added prayer times", prayerAt != null ? "done" : "not_yet", prayerAt, false));
-            boolean donations = s != null && s.getStripeKeysUpdatedAt() != null;
-            setup.add(new SetupStep("donations", "Connected donations", donations ? "done" : "not_yet",
-                    donations ? s.getStripeKeysUpdatedAt() : null, true));
+            int wizardStep = admin == null ? 0 : admin.getOnboardingStep();
+            boolean wizardDone = admin != null && AdminUser.ONBOARDING_DONE.equals(admin.getOnboardingStatus());
+            boolean details = wizardDone || wizardStep > 1
+                    || (s != null && (StringUtils.hasText(s.getAbout()) || StringUtils.hasText(s.getLogoUrl())));
+            boolean donations = s != null && com.masjidapp.dto.response.MemberMasjidInfoResponse.donationsEnabled(s);
+            String appStatus = s == null ? "not_started" : s.getAppStatus();
+            boolean appLive = "live".equals(appStatus);
+            boolean pagesLive = s != null && s.isWebsiteEnabled();
+            boolean screensLive = screenAt != null;
+            // The plan decides which products the masjid has.
+            Products onPlan = row.products();
+            boolean hasApp = onPlan.app();
+            boolean hasPages = onPlan.pages();
+            boolean hasScreens = onPlan.screens();
+            int products = (hasApp ? 1 : 0) + (hasPages ? 1 : 0) + (hasScreens ? 1 : 0);
+            int live = (hasApp && appLive ? 1 : 0) + (hasPages && pagesLive ? 1 : 0) + (hasScreens && screensLive ? 1 : 0);
+            for (SetupSteps.Step step : SetupSteps.all(hasApp, hasPages, hasScreens)) {
+                switch (step.key()) {
+                    case SetupSteps.PASSWORD -> setup.add(new SetupStep(step.key(), step.label(),
+                            ownPassword ? "done" : admin != null && admin.getFirstLoginAt() != null ? "in_progress" : "not_yet",
+                            ownPassword ? at(admin.getPasswordSetAt()) : null, step.optional()));
+                    case SetupSteps.DETAILS -> setup.add(new SetupStep(step.key(), step.label(), details ? "done" : "not_yet",
+                            details && s != null ? at(s.getUpdatedAt()) : null, step.optional()));
+                    case SetupSteps.PRAYER -> setup.add(new SetupStep(step.key(), step.label(),
+                            prayerAt != null ? "done" : "not_yet", prayerAt, step.optional()));
+                    case SetupSteps.DONATIONS -> setup.add(new SetupStep(step.key(), step.label(),
+                            donations ? "done" : "not_yet", donations ? s.getStripeKeysUpdatedAt() : null, step.optional()));
+                    default -> setup.add(new SetupStep(step.key(), step.label(),
+                            products > 0 && live == products ? "done" : live > 0 || wizardDone || wizardStep > 4 ? "in_progress" : "not_yet",
+                            hasPages && pagesLive ? s.getWebsitePublishedAt() : screenAt, step.optional()));
+                }
+            }
 
             Map<String, String> productStates = new LinkedHashMap<>();
-            String appStatus = s == null ? "not_started" : s.getAppStatus();
-            Products onPlan = row.products();
-            productStates.put("app", productState(m, onPlan.app(), "live".equals(appStatus)));
-            productStates.put("pages", productState(m, onPlan.pages(), s != null && s.isWebsiteEnabled()));
-            productStates.put("screens", productState(m, onPlan.screens(), screenAt != null));
-            if (onPlan.app()) {
-                setup.add(new SetupStep("app", "Application",
-                        "live".equals(appStatus) ? "done" : "in_review".equals(appStatus) ? "in_progress" : "not_yet",
-                        null, false));
-            }
-            if (onPlan.pages()) {
-                boolean on = s != null && s.isWebsiteEnabled();
-                setup.add(new SetupStep("pages", "Pages", on ? "done" : "not_yet",
-                        on ? s.getWebsitePublishedAt() : null, false));
-            }
-            if (onPlan.screens()) {
-                setup.add(new SetupStep("screens", "Screens", screenAt != null ? "done" : "not_yet", screenAt, false));
-            }
+            productStates.put("app", productState(m, hasApp, appLive));
+            productStates.put("pages", productState(m, hasPages, pagesLive));
+            productStates.put("screens", productState(m, hasScreens, screensLive));
 
             AdminLogin login = admin == null ? null : new AdminLogin(admin.getId(), admin.getFullName(),
                     admin.getRoleTitle(), admin.getEmail(), admin.getMobile(), admin.getUsername(),
@@ -281,7 +291,7 @@ public class ConsoleService {
                     .username(username)
                     .fullName(a.fullName().trim())
                     .roleTitle(blankToNull(a.role()))
-                    .mobile(blankToNull(a.mobile()))
+                    .mobile(UkFormats.normalizePhone(a.mobile()))
                     .passwordHash(passwordEncoder.encode(password))
                     .mustChangePassword(true)
                     .tempPasswordExpiresAt(now.plusDays(TEMP_PASSWORD_DAYS))
@@ -534,11 +544,11 @@ public class ConsoleService {
         MasjidSettings.Address address = s.getAddress() != null ? s.getAddress() : new MasjidSettings.Address();
         address.setLine1(blankToNull(d.address()));
         address.setCity(blankToNull(d.city()));
-        address.setPostcode(blankToNull(d.postcode()));
+        address.setPostcode(UkFormats.normalizePostcode(d.postcode()));
         address.setCountry(blankToNull(d.country()));
         s.setAddress(address);
         MasjidSettings.Contact contact = s.getContact() != null ? s.getContact() : new MasjidSettings.Contact();
-        contact.setPhone(blankToNull(d.phone()));
+        contact.setPhone(UkFormats.normalizePhone(d.phone()));
         contact.setEmail(d.email() == null ? null : blankToNull(d.email().toLowerCase(Locale.ROOT)));
         s.setContact(contact);
         s.setCharityNumber(blankToNull(d.charityNumber()));
@@ -563,7 +573,7 @@ public class ConsoleService {
         return plan;
     }
 
-    /** The products a plan includes. */
+    /** The products a plan includes; masjids.product_* follow the plan (see PlanService.update). */
     static Products products(PlanService.Plan plan) {
         return new Products(plan.has(PlanFeature.PRODUCT_APP), plan.has(PlanFeature.PRODUCT_PAGES),
                 plan.has(PlanFeature.PRODUCT_SCREENS));

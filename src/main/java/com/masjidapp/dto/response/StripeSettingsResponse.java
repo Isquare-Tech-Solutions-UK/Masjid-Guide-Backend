@@ -5,44 +5,46 @@ import lombok.Builder;
 import lombok.Data;
 
 import java.time.Instant;
-import java.util.List;
 
 /**
- * Admin-facing view of the charity's Stripe connection. Deliberately excludes the
- * secret key and webhook signing secret — those are write-only and never returned.
+ * Admin-facing view of the masjid's Stripe connection (MG-223). Holds no keys:
+ * a connected masjid has none stored, and saved legacy keys are never returned.
  */
 @Data
 @Builder
-@Schema(description = "Status of the charity's direct Stripe connection")
+@Schema(description = "Status of the masjid's Stripe connection")
 public class StripeSettingsResponse {
 
-    @Schema(description = "Whether a secret key is configured and donations can be taken")
+    @Schema(description = "Donations can be taken: a Stripe account is connected (or legacy keys are still saved)")
     private boolean connected;
 
-    @Schema(description = "The publishable key (safe to expose)")
-    private String publishableKey;
+    @Schema(description = "connect (Stripe Connect), keys (legacy pasted keys, reconnect needed) or null (not set up)")
+    private String method;
 
-    @Schema(description = "'test' or 'live', derived from the key prefix")
+    @Schema(description = "The connected Stripe account id, acct_...")
+    private String accountId;
+
+    @Schema(description = "The connected account's business name in Stripe")
+    private String accountName;
+
+    @Schema(description = "False while Stripe still needs details from the masjid before it can take payments")
+    private boolean chargesEnabled;
+
+    @Schema(description = "'test' or 'live'")
     private String keyMode;
 
-    @Schema(description = "Whether a webhook signing secret is configured")
-    private boolean webhookConfigured;
+    @Schema(description = "Legacy keys are saved: an owner should connect with Stripe, which deletes them")
+    private boolean reconnectNeeded;
 
-    @Schema(description = "When the keys were last updated")
+    @Schema(description = "Stripe Connect is set up on this server (platform keys and client id)")
+    private boolean connectAvailable;
+
+    @Schema(description = "The signed-in admin may connect or disconnect (owners only)")
+    private boolean canManage;
+
+    @Schema(description = "When Stripe was last connected or disconnected")
     private Instant keysUpdatedAt;
 
-    @Schema(description = "Name of the admin who last saved or removed the keys")
+    @Schema(description = "Name of the admin who last connected or disconnected Stripe")
     private String keysUpdatedBy;
-
-    @Schema(description = "Last four characters of the saved secret key, to show it masked")
-    private String secretKeyLast4;
-
-    @Schema(description = "Last four characters of the saved webhook signing secret")
-    private String webhookSecretLast4;
-
-    @Schema(description = "The URL to add as a webhook endpoint in the masjid's Stripe dashboard")
-    private String webhookUrl;
-
-    @Schema(description = "The events to select for that endpoint")
-    private List<String> webhookEvents;
 }

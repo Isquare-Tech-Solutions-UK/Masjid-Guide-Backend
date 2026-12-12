@@ -86,7 +86,31 @@ public class MasjidSettings implements MasjidContent {
     @Builder.Default
     private Payment payment = new Payment();
 
-    // ── Direct Stripe integration (charity's own standalone account) ──
+    // ── Stripe Connect (MG-223) ──
+    /** The masjid's own Stripe account (acct_...), connected to the platform. No keys are kept for it. */
+    @Column(name = "stripe_account_id", length = 64)
+    private String stripeAccountId;
+
+    /** The account's business name in Stripe, shown on Donations & bank. */
+    @Column(name = "stripe_account_name", length = 150)
+    private String stripeAccountName;
+
+    /** Stripe lets the account take payments (its own onboarding is finished). */
+    @Column(name = "stripe_charges_enabled", nullable = false)
+    @Builder.Default
+    private boolean stripeChargesEnabled = false;
+
+    /** SHA-256 of the one-time state for Stripe's sign-in page; only this masjid's owner can finish it. */
+    @Column(name = "stripe_oauth_state_hash", length = 64)
+    private String stripeOauthStateHash;
+
+    @Column(name = "stripe_oauth_state_expires_at")
+    private Instant stripeOauthStateExpiresAt;
+
+    // ── Legacy: keys pasted before Stripe Connect ──
+    // Kept only so masjids that pasted keys keep taking donations until an
+    // owner connects with Stripe; connecting or disconnecting deletes them, and
+    // no endpoint accepts new keys.
     // Publishable key is public — served to the mobile app, stored in plain text.
     @Column(name = "stripe_publishable_key")
     private String stripePublishableKey;
@@ -242,12 +266,14 @@ public class MasjidSettings implements MasjidContent {
         private String line1;
         private String line2;
         private String city;
+        @com.masjidapp.validation.UkPostcode
         private String postcode;
         private String country;
     }
 
     @Data @NoArgsConstructor @AllArgsConstructor @Builder
     public static class Contact {
+        @com.masjidapp.validation.UkPhone
         private String phone;
         private String email;
         private String website;

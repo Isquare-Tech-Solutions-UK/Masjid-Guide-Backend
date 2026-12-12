@@ -63,5 +63,14 @@ INSERT INTO plans (key, name, sort_order, features) VALUES
 }');
 
 -- Any plan value we don't know counts as Free from now on.
+SELECT set_config('app.rls_bypass', 'on', true);
 UPDATE masjids SET plan = 'free' WHERE plan IS NULL OR lower(trim(plan)) NOT IN ('free', 'starter', 'pro');
 UPDATE masjids SET plan = lower(trim(plan));
+
+-- The plan decides which products a masjid has: masjids.product_* follow it
+-- (this also gives back the app that V33 took off Free masjids).
+UPDATE masjids m SET
+    product_app     = (p.features ->> 'product.app')::boolean,
+    product_pages   = (p.features ->> 'product.pages')::boolean,
+    product_screens = (p.features ->> 'product.screens')::boolean
+FROM plans p WHERE p.key = m.plan;
