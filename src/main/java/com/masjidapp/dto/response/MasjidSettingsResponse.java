@@ -28,6 +28,10 @@ public class MasjidSettingsResponse {
     @JsonProperty("about")
     private String about;
 
+    /** Registered charity number, from the MG Console set-up or onboarding step 1. */
+    @JsonProperty("charityNumber")
+    private String charityNumber;
+
     @JsonProperty("logoUrl")
     private String logoUrl;
 
@@ -88,6 +92,7 @@ public class MasjidSettingsResponse {
                 .name(settings.getName())
                 .organisation(settings.getOrganisation())
                 .about(settings.getAbout())
+                .charityNumber(settings.getCharityNumber())
                 .logoUrl(settings.getLogoUrl())
                 .address(settings.getAddress())
                 .contact(settings.getContact())

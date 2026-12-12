@@ -86,6 +86,22 @@ class MasjidDetailsIntegrationTest {
     }
 
     @Test
+    void charityNumberIsKeptUnlessSent() throws Exception {
+        JsonNode set = data(post("/admin/settings").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Masjid Abu Bakar\",\"charityNumber\":\" 1180045 \"}"));
+        assertThat(set.at("/charityNumber").asText()).isEqualTo("1180045");
+
+        // My Masjid (07.01) doesn't send it: the saved number stays.
+        JsonNode kept = data(post("/admin/settings").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Masjid Abu Bakar\"}"));
+        assertThat(kept.at("/charityNumber").asText()).isEqualTo("1180045");
+
+        JsonNode cleared = data(post("/admin/settings").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Masjid Abu Bakar\",\"charityNumber\":\"\"}"));
+        assertThat(cleared.at("/charityNumber").isNull()).isTrue();
+    }
+
+    @Test
     void refusesTooManyOwnServices() throws Exception {
         StringBuilder items = new StringBuilder();
         for (int i = 0; i < 13; i++) items.append(i == 0 ? "" : ",").append("\"Item ").append(i).append('"');

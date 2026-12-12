@@ -41,6 +41,19 @@ public class AdminUserResponse {
     /** True while they sign in with a temporary password: they should choose their own. */
     private boolean mustChangePassword;
 
+    /** The first-sign-in onboarding; null when it was never offered to them. */
+    private OnboardingView onboarding;
+
+    /** Where they are in the first-sign-in onboarding (MG Dashboard 13). */
+    public record OnboardingView(String status, int step, boolean donationsLater) {
+
+        public static OnboardingView of(AdminUser admin) {
+            return admin.getOnboardingStatus() == null ? null
+                    : new OnboardingView(admin.getOnboardingStatus(), admin.getOnboardingStep(),
+                    admin.isOnboardingDonationsLater());
+        }
+    }
+
     /**
      * Convert AdminUser entity to AdminUserResponse DTO
      */
@@ -51,6 +64,7 @@ public class AdminUserResponse {
                 .email(adminUser.getEmail())
                 .fullName(adminUser.getFullName())
                 .mustChangePassword(adminUser.isMustChangePassword())
+                .onboarding(OnboardingView.of(adminUser))
                 .role(adminUser.getRole())
                 .lastLoginAt(adminUser.getLastLoginAt())
                 .createdAt(adminUser.getCreatedAt())

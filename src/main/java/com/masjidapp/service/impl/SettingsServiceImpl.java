@@ -77,6 +77,8 @@ public class SettingsServiceImpl implements SettingsService {
         settings.setName(request.getName().trim());
         settings.setOrganisation(blankToNull(request.getOrganisation()));
         settings.setAbout(blankToNull(request.getAbout()));
+        // Left out (null) keeps it: My Masjid doesn't show it, onboarding step 1 does.
+        if (request.getCharityNumber() != null) settings.setCharityNumber(blankToNull(request.getCharityNumber()));
 
         if (request.getAddress() != null) settings.setAddress(request.getAddress());
         if (request.getContact() != null) settings.setContact(request.getContact());

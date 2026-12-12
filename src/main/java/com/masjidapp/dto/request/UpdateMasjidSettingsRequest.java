@@ -24,6 +24,10 @@ public class UpdateMasjidSettingsRequest {
     @Size(max = 600, message = "Keep the welcome under 600 characters")
     private String about;
 
+    /** Registered charity number; null keeps the saved one, blank clears it. */
+    @Size(max = 40, message = "Keep the charity number to 40 characters")
+    private String charityNumber;
+
     private MasjidSettings.Address address;
 
     private MasjidSettings.Contact contact;
