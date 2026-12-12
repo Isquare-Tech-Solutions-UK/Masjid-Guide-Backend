@@ -196,6 +196,7 @@ public class AdminActivityListener implements PostInsertEventListener, PostUpdat
         if (entity instanceof MasjidSettings s) {
             if (!"UPDATE".equals(action)) return null;
             List<String> parts = new ArrayList<>();
+            // Stripe Connect logs its own connect/disconnect (STRIPE_CONNECTED); this covers the older raw keys.
             if (dirty.contains("stripeSecretKey")) {
                 parts.add(s.getStripeSecretKey() != null ? "Connected Stripe" : "Disconnected Stripe");
             }
