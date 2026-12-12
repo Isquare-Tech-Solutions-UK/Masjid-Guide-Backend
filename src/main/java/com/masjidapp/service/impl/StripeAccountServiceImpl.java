@@ -1,6 +1,8 @@
 package com.masjidapp.service.impl;
 
 import com.masjidapp.config.StripeConfig;
+import com.masjidapp.controller.stripe.StripeWebhookController;
+import com.masjidapp.dto.request.StripeKeysUpdateRequest;
 import com.masjidapp.dto.container.AuthRequestContainer;
 import com.masjidapp.dto.response.StripeSettingsResponse;
 import com.masjidapp.entity.AdminUser;
@@ -15,6 +17,7 @@ import com.masjidapp.service.StripeAccountService;
 import com.masjidapp.tenant.TenantContext;
 import com.stripe.exception.StripeException;
 import com.stripe.model.Account;
+import com.stripe.model.Balance;
 import com.stripe.model.oauth.TokenResponse;
 import com.stripe.net.OAuth;
 import com.stripe.net.RequestOptions;
@@ -47,6 +50,8 @@ public class StripeAccountServiceImpl implements StripeAccountService {
     static final String AUTHORIZE_URL = "https://connect.stripe.com/oauth/authorize";
     /** How long the Stripe sign-in page may take before the state stops working. */
     static final Duration STATE_VALIDITY = Duration.ofMinutes(30);
+    /** Shown under a key field that is wrong (Figma 08.05). */
+    static final String CHECK_IN_STRIPE = "This key doesn’t look right — check it in Stripe → Developers → API keys.";
     static final String NOT_AVAILABLE = "Connecting Stripe isn’t switched on yet. Contact support and we’ll set it up with you.";
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -59,6 +64,9 @@ public class StripeAccountServiceImpl implements StripeAccountService {
     @Value("${app.links.console-url:https://admin.masjidguide.com}")
     private String consoleUrl;
 
+    @Value("${app.links.public-api-url:https://api.masjidguide.com/api/v1}")
+    private String publicApiUrl;
+
     private MasjidSettings settings() {
         return settingsRepository.findByMasjidId(TenantContext.requireMasjidId())
                 .orElseThrow(() -> new ResourceNotFoundException("Masjid settings not found"));
@@ -68,6 +76,34 @@ public class StripeAccountServiceImpl implements StripeAccountService {
     @Transactional(readOnly = true)
     public StripeSettingsResponse getStatus() {
         return toResponse(settings(), roles.currentIsOwner());
+    }
+
+    @Override
+    @Transactional
+    public StripeSettingsResponse saveKeys(StripeKeysUpdateRequest request) {
+        roles.requireOwner();
+        MasjidSettings settings = settings();
+        boolean replacing = notBlank(settings.getStripeSecretKey());
+        String publishableKey = trimToNull(request.getPublishableKey());
+        // An empty secret or signing secret keeps the saved one, so an owner
+        // changing one key doesn't have to paste the others again.
+        String secretKey = firstNonNull(trimToNull(request.getSecretKey()), settings.getStripeSecretKey());
+        String webhookSecret = firstNonNull(trimToNull(request.getWebhookSecret()), settings.getStripeWebhookSecret());
+        String keyMode = validateKeys(publishableKey, secretKey, webhookSecret);
+
+        // The masjid's own keys replace a Stripe Connect account.
+        forgetConnectedAccount(settings);
+        settings.setStripePublishableKey(publishableKey);
+        settings.setStripeSecretKey(secretKey);
+        settings.setStripeWebhookSecret(webhookSecret);
+        settings.setStripeKeyMode(keyMode);
+        settings.setStripeKeysUpdatedAt(Instant.now());
+        settings.setStripeKeysUpdatedBy(adminName());
+        settingsRepository.save(settings);
+        audit(settings, "STRIPE_KEYS_SAVED", Map.of("mode", keyMode, "webhookConfigured", webhookSecret != null,
+                "type", "admin_change", "summary", replacing ? "Updated the Stripe keys" : "Added the Stripe keys"));
+        log.info("Stripe keys saved (mode={}, webhookConfigured={})", keyMode, webhookSecret != null);
+        return toResponse(settings, true);
     }
 
     @Override
@@ -139,7 +175,7 @@ public class StripeAccountServiceImpl implements StripeAccountService {
         settings.setStripeKeyMode(Boolean.TRUE.equals(token.getLivemode()) ? "live" : "test");
         refreshAccount(settings);
         // Stripe Connect replaces pasted keys: delete them for good.
-        clearLegacyKeys(settings);
+        clearKeys(settings);
         settings.setStripeKeysUpdatedAt(Instant.now());
         settings.setStripeKeysUpdatedBy(adminName());
         try {
@@ -159,26 +195,17 @@ public class StripeAccountServiceImpl implements StripeAccountService {
         roles.requireOwner();
         MasjidSettings settings = settings();
         String accountId = settings.getStripeAccountId();
-        if (accountId != null && stripeConfig.connectConfigured()) {
-            try {
-                Map<String, Object> params = new LinkedHashMap<>();
-                params.put("client_id", stripeConfig.getConnectClientId());
-                params.put("stripe_user_id", accountId);
-                OAuth.deauthorize(params, platformOptions());
-            } catch (StripeException e) {
-                // Already disconnected from Stripe's side: still forget it here.
-                log.warn("Stripe deauthorize for {} failed ({}); removing it anyway", accountId, e.getCode());
-            }
-        }
-        clearAccount(settings);
-        clearLegacyKeys(settings);
+        boolean hadKeys = notBlank(settings.getStripeSecretKey());
+        forgetConnectedAccount(settings);
+        clearKeys(settings);
         settings.setStripeKeysUpdatedAt(Instant.now());
         settings.setStripeKeysUpdatedBy(adminName());
         settingsRepository.save(settings);
-        audit(settings, "STRIPE_DISCONNECTED", accountId == null
-                ? Map.of("type", "admin_change", "summary", "Disconnected Stripe")
-                : Map.of("accountId", accountId, "type", "admin_change", "summary", "Disconnected Stripe"));
-        log.info("Stripe disconnected — donations off until an owner connects again");
+        String summary = hadKeys ? "Removed the Stripe keys" : "Disconnected Stripe";
+        audit(settings, hadKeys ? "STRIPE_KEYS_REMOVED" : "STRIPE_DISCONNECTED", accountId == null
+                ? Map.of("type", "admin_change", "summary", summary)
+                : Map.of("accountId", accountId, "type", "admin_change", "summary", summary));
+        log.info("Stripe removed — donations off until an owner adds keys again");
         return toResponse(settings, true);
     }
 
@@ -262,7 +289,83 @@ public class StripeAccountServiceImpl implements StripeAccountService {
         s.setStripeOauthStateExpiresAt(null);
     }
 
-    private static void clearLegacyKeys(MasjidSettings s) {
+    /** Disconnects a Stripe Connect account from the platform (best effort) and forgets it here. */
+    private void forgetConnectedAccount(MasjidSettings settings) {
+        String accountId = settings.getStripeAccountId();
+        if (accountId == null) return;
+        if (stripeConfig.connectConfigured()) {
+            try {
+                Map<String, Object> params = new LinkedHashMap<>();
+                params.put("client_id", stripeConfig.getConnectClientId());
+                params.put("stripe_user_id", accountId);
+                OAuth.deauthorize(params, platformOptions());
+            } catch (StripeException e) {
+                // Already disconnected from Stripe's side: still forget it here.
+                log.warn("Stripe deauthorize for {} failed ({}); removing it anyway", accountId, e.getCode());
+            }
+        }
+        clearAccount(settings);
+    }
+
+    /**
+     * Checks the keys and answers with their mode ("live" or "test"). Throws on
+     * the field that is wrong, with a message an owner can act on.
+     */
+    private String validateKeys(String publishableKey, String secretKey, String webhookSecret) {
+        if (publishableKey == null) {
+            throw MARequestException.forField("publishableKey", "Paste the publishable key from Stripe → Developers → API keys.");
+        }
+        if (!publishableKey.startsWith("pk_")) {
+            throw MARequestException.forField("publishableKey", "A publishable key starts with pk_. " + CHECK_IN_STRIPE);
+        }
+        if (secretKey == null) {
+            throw MARequestException.forField("secretKey", "Paste the secret key from Stripe → Developers → API keys.");
+        }
+        if (!(secretKey.startsWith("sk_") || secretKey.startsWith("rk_"))) {
+            throw MARequestException.forField("secretKey", "A secret key starts with sk_. " + CHECK_IN_STRIPE);
+        }
+        if (webhookSecret != null && !webhookSecret.startsWith("whsec_")) {
+            throw MARequestException.forField("webhookSecret",
+                    "A signing secret starts with whsec_. Find it in Stripe → Developers → Webhooks → your endpoint.");
+        }
+        String pubMode = modeOf(publishableKey);
+        String secMode = modeOf(secretKey);
+        if (pubMode != null && secMode != null && !pubMode.equals(secMode)) {
+            throw MARequestException.forField("secretKey",
+                    "This is a " + secMode + " key but the publishable key is a " + pubMode + " key. Use two keys from the same mode.");
+        }
+        // Prove the secret key works before donations rely on it.
+        try {
+            Balance.retrieve(RequestOptions.builder().setApiKey(secretKey).build());
+        } catch (StripeException e) {
+            // Never log the key or Stripe's message (it can echo the key).
+            log.info("Stripe rejected the secret key ({})", e.getCode());
+            throw MARequestException.forField("secretKey", CHECK_IN_STRIPE);
+        }
+        return secMode != null ? secMode : pubMode != null ? pubMode : "live";
+    }
+
+    private static String modeOf(String key) {
+        if (key.contains("_live_")) return "live";
+        if (key.contains("_test_")) return "test";
+        return null;
+    }
+
+    private static String last4(String secret) {
+        return secret == null || secret.length() < 12 ? null : secret.substring(secret.length() - 4);
+    }
+
+    private static String trimToNull(String s) {
+        if (s == null) return null;
+        String t = s.trim();
+        return t.isEmpty() ? null : t;
+    }
+
+    private static String firstNonNull(String a, String b) {
+        return a != null ? a : b;
+    }
+
+    private static void clearKeys(MasjidSettings s) {
         s.setStripePublishableKey(null);
         s.setStripeSecretKey(null);
         s.setStripeWebhookSecret(null);
@@ -270,15 +373,20 @@ public class StripeAccountServiceImpl implements StripeAccountService {
 
     private StripeSettingsResponse toResponse(MasjidSettings s, boolean canManage) {
         boolean connect = s.getStripeAccountId() != null;
-        boolean legacy = !connect && notBlank(s.getStripeSecretKey());
+        boolean keys = !connect && notBlank(s.getStripeSecretKey());
         return StripeSettingsResponse.builder()
                 .connected(access(s).isPresent())
-                .method(connect ? "connect" : legacy ? "keys" : null)
+                .method(connect ? "connect" : keys ? "keys" : null)
                 .accountId(s.getStripeAccountId())
                 .accountName(s.getStripeAccountName())
-                .chargesEnabled(connect ? s.isStripeChargesEnabled() : legacy)
-                .keyMode(connect || legacy ? s.getStripeKeyMode() : null)
-                .reconnectNeeded(legacy)
+                .chargesEnabled(connect ? s.isStripeChargesEnabled() : keys)
+                .keyMode(connect || keys ? s.getStripeKeyMode() : null)
+                .publishableKey(keys ? s.getStripePublishableKey() : null)
+                .webhookConfigured(keys && notBlank(s.getStripeWebhookSecret()))
+                .secretKeyLast4(keys ? last4(s.getStripeSecretKey()) : null)
+                .webhookSecretLast4(keys ? last4(s.getStripeWebhookSecret()) : null)
+                .webhookUrl(publicApiUrl.replaceAll("/+$", "") + "/webhooks/stripe/" + s.getMasjidId())
+                .webhookEvents(StripeWebhookController.EVENTS)
                 .connectAvailable(stripeConfig.connectConfigured())
                 .canManage(canManage)
                 .keysUpdatedAt(s.getStripeKeysUpdatedAt())

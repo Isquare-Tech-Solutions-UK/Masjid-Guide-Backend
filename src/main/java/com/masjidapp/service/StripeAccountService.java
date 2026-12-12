@@ -1,5 +1,6 @@
 package com.masjidapp.service;
 
+import com.masjidapp.dto.request.StripeKeysUpdateRequest;
 import com.masjidapp.dto.response.StripeSettingsResponse;
 import com.masjidapp.entity.MasjidSettings;
 import com.stripe.net.RequestOptions;
@@ -7,14 +8,22 @@ import com.stripe.net.RequestOptions;
 import java.util.Optional;
 
 /**
- * The masjid's Stripe account (MG-223). Masjids connect their own Standard
- * account with Stripe Connect; we keep only its id. Keys pasted before Connect
- * keep working until an owner connects, and no new keys are accepted.
+ * The masjid's Stripe set-up. The owner pastes the masjid's own Stripe keys
+ * (MG-226); the secret key and webhook signing secret are stored encrypted.
+ * Stripe Connect (MG-223) still works here for a masjid already connected, but
+ * the dashboard no longer offers it.
  */
 public interface StripeAccountService {
 
-    /** Admin-facing status. Never includes a key. */
+    /** Admin-facing status. Never includes the secret key or signing secret. */
     StripeSettingsResponse getStatus();
+
+    /**
+     * Owners only: saves the masjid's own Stripe keys after checking them with
+     * Stripe. An empty secret key or signing secret keeps the saved one.
+     * Replaces a Stripe Connect account, if there was one.
+     */
+    StripeSettingsResponse saveKeys(StripeKeysUpdateRequest request);
 
     /** Owners only: the Stripe page to send the admin to, with a one-time state for this masjid. */
     String startConnect();
@@ -22,7 +31,7 @@ public interface StripeAccountService {
     /** Owners only: finishes the connection with the code Stripe sent back, and deletes any saved keys. */
     StripeSettingsResponse completeConnect(String code, String state);
 
-    /** Owners only: disconnects the account (and deletes any saved keys). Donations stop. */
+    /** Owners only: removes the saved keys (and any connected account). Donations stop. */
     StripeSettingsResponse disconnect();
 
     /** What the app and website need to show Stripe's payment form. */

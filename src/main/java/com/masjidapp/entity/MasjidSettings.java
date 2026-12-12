@@ -107,10 +107,9 @@ public class MasjidSettings implements MasjidContent {
     @Column(name = "stripe_oauth_state_expires_at")
     private Instant stripeOauthStateExpiresAt;
 
-    // ── Legacy: keys pasted before Stripe Connect ──
-    // Kept only so masjids that pasted keys keep taking donations until an
-    // owner connects with Stripe; connecting or disconnecting deletes them, and
-    // no endpoint accepts new keys.
+    // ── The masjid's own Stripe keys (MG-226) ──
+    // Pasted by an owner in My Masjid → Donations & bank. Saving keys replaces a
+    // Stripe Connect account; removing them switches donations off.
     // Publishable key is public — served to the mobile app, stored in plain text.
     @Column(name = "stripe_publishable_key")
     private String stripePublishableKey;
