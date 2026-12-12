@@ -6,18 +6,19 @@ import com.masjidapp.staff.ConsoleRequests.ProductsInput;
 import com.masjidapp.staff.ConsoleViews.Products;
 import org.junit.jupiter.api.Test;
 
-/** Which products a masjid gets, with pricing on and off (launch). */
+/** Which products a masjid gets, with pricing on and off (launch). Free never has the Application (MG-218, B11). */
 class ConsoleProductsTest {
 
     @Test
-    void launchGivesEveryProductByDefault() {
-        assertThat(ConsoleService.products("free", null, false)).isEqualTo(new Products(true, true, true));
+    void launchGivesEveryOtherProductByDefault() {
+        assertThat(ConsoleService.products("free", null, false)).isEqualTo(new Products(false, true, true));
+        assertThat(ConsoleService.products("starter", null, false)).isEqualTo(new Products(true, true, true));
     }
 
     @Test
-    void launchKeepsTheApplicationOnFree() {
+    void freeHasNoApplicationEvenAtLaunch() {
         assertThat(ConsoleService.products("free", new ProductsInput(true, true, true), false))
-                .isEqualTo(new Products(true, true, true));
+                .isEqualTo(new Products(false, true, true));
     }
 
     @Test

@@ -17,11 +17,18 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class CreateEventRequest {
 
+    /**
+     * Checks only for publishing (MG-218, B12): a draft needs just a title and a date, so
+     * an admin can save one half-written; speaker, description and venue are needed to publish.
+     */
+    public interface Publish {
+    }
+
     @NotBlank(message = "Title is required")
     @Size(max = 255, message = "Title must not exceed 255 characters")
     private String title;
 
-    @NotBlank(message = "Speaker is required")
+    @NotBlank(message = "Speaker is required", groups = Publish.class)
     @Size(max = 255, message = "Speaker must not exceed 255 characters")
     private String speaker;
 
@@ -41,11 +48,11 @@ public class CreateEventRequest {
     @Size(max = 500, message = "Link must not exceed 500 characters")
     private String link;
 
-    @NotBlank(message = "Description is required")
+    @NotBlank(message = "Description is required", groups = Publish.class)
     @Size(max = 5000, message = "Description must be at most 5000 characters")
     private String description;
 
-    @NotBlank(message = "Venue is required")
+    @NotBlank(message = "Venue is required", groups = Publish.class)
     @Size(max = 255, message = "Venue must not exceed 255 characters")
     private String venue;
 
@@ -54,6 +61,16 @@ public class CreateEventRequest {
      * Allowed: draft, published.
      */
     private String status;
+
+    /** Whether this request publishes the event (status "published"); otherwise it's a draft. */
+    public boolean publishes() {
+        return status != null && "published".equalsIgnoreCase(status.trim());
+    }
+
+    /** The publish-only checks, for a saved draft about to be published. */
+    public static CreateEventRequest forPublishCheck(String speaker, String description, String venue) {
+        return CreateEventRequest.builder().speaker(speaker).description(description).venue(venue).build();
+    }
 
     @io.swagger.v3.oas.annotations.media.Schema(description = "Show in the app (default true)")
     private Boolean showOnApp;

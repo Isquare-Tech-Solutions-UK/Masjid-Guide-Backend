@@ -54,13 +54,16 @@ public class ChannelsService {
         String appName = appNameOf(s);
         String link = shareLink(masjid);
         List<ChannelsOverview.Screen> screens = tvDisplayService.screens();
-        return new ChannelsOverview(planOf(masjid),
+        ChannelsOverview.Products products = new ChannelsOverview.Products(masjid.isProductApp(),
+                masjid.isProductPages() || s.isWebsiteEnabled(), masjid.isProductScreens() || !screens.isEmpty());
+        return new ChannelsOverview(planOf(masjid), products,
                 new ChannelsOverview.App(appName, s.getBrandColour(), s.getAppStatus(), deviceRepository.count(),
                         s.getAppStoreUrl(), s.getPlayStoreUrl(),
                         s.getShareMessage() != null ? s.getShareMessage() : defaultMessage(appName, link), link),
                 new ChannelsOverview.Website(s.isWebsiteEnabled(), masjid.getSlug() + "." + websiteDomain,
                         s.getWebsiteLook(), WebsiteSections.of(s), s.getWebsitePublishedAt(), s.getWebsitePublishedBy()),
-                new ChannelsOverview.Tv(s.getTvTheme(), screens));
+                new ChannelsOverview.Tv(s.getTvTheme(), screens),
+                com.masjidapp.onboarding.SetupSteps.wizard(products.app(), products.pages(), products.screens()));
     }
 
     /** The masjid's plan, lower case; anything unknown counts as free. */
@@ -131,6 +134,10 @@ public class ChannelsService {
         }
         s.setWebsiteEnabled(on);
         settingsRepository.save(s);
+        Masjid masjid = masjid();
+        if (on && !masjid.isProductPages()) {
+            masjid.setProductPages(true); // in use, so the console shows it too (MG-218, B5)
+        }
         log.info("Website switched {} by {}", on ? "on" : "off", by);
         return overview();
     }

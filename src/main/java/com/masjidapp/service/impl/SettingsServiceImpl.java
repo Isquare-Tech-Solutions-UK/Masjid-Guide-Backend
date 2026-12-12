@@ -1,5 +1,6 @@
 package com.masjidapp.service.impl;
 
+import com.masjidapp.validation.UkFormats;
 import com.masjidapp.dto.request.UpdateMasjidSettingsRequest;
 import com.masjidapp.dto.request.UpdatePaymentSettingsRequest;
 import com.masjidapp.dto.response.MasjidSettingsResponse;
@@ -39,6 +40,7 @@ public class SettingsServiceImpl implements SettingsService {
     private final StripeKeyService stripeKeyService;
     private final S3Service s3Service;
     private final MasjidRepository masjidRepository;
+    private final com.masjidapp.config.StripeConfig stripeConfig;
 
     @Value("${app.links.website-domain:masjidguide.com}")
     private String websiteDomain;
@@ -80,8 +82,14 @@ public class SettingsServiceImpl implements SettingsService {
         // Left out (null) keeps it: My Masjid doesn't show it, onboarding step 1 does.
         if (request.getCharityNumber() != null) settings.setCharityNumber(blankToNull(request.getCharityNumber()));
 
-        if (request.getAddress() != null) settings.setAddress(request.getAddress());
-        if (request.getContact() != null) settings.setContact(request.getContact());
+        if (request.getAddress() != null) {
+            request.getAddress().setPostcode(UkFormats.normalizePostcode(request.getAddress().getPostcode()));
+            settings.setAddress(request.getAddress());
+        }
+        if (request.getContact() != null) {
+            request.getContact().setPhone(UkFormats.normalizePhone(request.getContact().getPhone()));
+            settings.setContact(request.getContact());
+        }
         if (request.getLocation() != null) settings.setLocation(request.getLocation());
         if (request.getCapacity() != null) settings.setCapacity(request.getCapacity());
         if (request.getServices() != null) {
@@ -217,7 +225,7 @@ public class SettingsServiceImpl implements SettingsService {
     @Override
     @Transactional(readOnly = true)
     public com.masjidapp.dto.settings.DonationOptions getDonationOptions() {
-        return optionsOf(getSettingsEntity());
+        return withFee(optionsOf(getSettingsEntity()));
     }
 
     @Override
@@ -230,7 +238,14 @@ public class SettingsServiceImpl implements SettingsService {
         MasjidSettings saved = settingsRepository.save(settings);
         log.info("Updated donation options: coverFee={}, anonymous={}, recentDonors={}",
                 saved.isDonationsCoverFee(), saved.isDonationsAnonymous(), saved.isDonationsRecentDonors());
-        return optionsOf(saved);
+        return withFee(optionsOf(saved));
+    }
+
+    /** The card fee checkout charges (StripeConfig), so Donations & bank shows the same rate (MG-218, B7). */
+    private com.masjidapp.dto.settings.DonationOptions withFee(com.masjidapp.dto.settings.DonationOptions options) {
+        options.setFeePercent(stripeConfig.getFeePercent());
+        options.setFeeFixed(stripeConfig.getFeeFixed());
+        return options;
     }
 
     private static com.masjidapp.dto.settings.DonationOptions optionsOf(MasjidSettings s) {
