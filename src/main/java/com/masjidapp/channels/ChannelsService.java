@@ -5,8 +5,10 @@ import com.masjidapp.entity.MasjidSettings;
 import com.masjidapp.exception.MARequestException;
 import com.masjidapp.exception.ResourceNotFoundException;
 import com.masjidapp.push.DeviceRepository;
+import com.masjidapp.push.PushTopic;
 import com.masjidapp.repository.MasjidRepository;
 import com.masjidapp.repository.SettingsRepository;
+import com.masjidapp.service.FcmService;
 import com.masjidapp.tenant.TenantContext;
 import com.masjidapp.tv.TvDisplayService;
 import lombok.RequiredArgsConstructor;
@@ -14,9 +16,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Service
@@ -35,7 +40,10 @@ public class ChannelsService {
     /** The website looks on offer (Admin "Change the look"; the website draws the same ten). */
     static final Set<String> WEBSITE_LOOKS = Set.of("classic", "modern", "simple", "heritage", "andalus",
             "midnight", "sand", "ocean", "bloom", "mono");
+    /** The {@code type} of the silent push that tells the apps their settings changed. */
+    static final String APP_SETTINGS_PUSH = "app_settings";
 
+    private final FcmService fcmService;
     private final SettingsRepository settingsRepository;
     private final MasjidRepository masjidRepository;
     private final DeviceRepository deviceRepository;
@@ -80,11 +88,36 @@ public class ChannelsService {
         if (!BRAND_COLOURS.contains(colour) && !keepsEarlier) {
             throw MARequestException.forField("brandColour", "Pick one of the colours");
         }
+        boolean colourChanged = !colour.equals(s.getBrandColour());
         s.setAppName(request.appName().trim());
         s.setBrandColour(colour);
         settingsRepository.save(s);
         log.info("App settings updated: name={}, colour={}", s.getAppName(), colour);
+        if (colourChanged) {
+            tellAppsAfterCommit(PushTopic.PRAYER_UPDATES.forCurrentMasjid(), colour);
+        }
         return overview();
+    }
+
+    /**
+     * Sends the new brand colour to the masjid's phones once the save has committed, as a
+     * silent push on the prayer-updates topic (every install is always subscribed to it).
+     * An open app recolours straight away; one in the background reads it when it next
+     * comes to the front. A failed send is only logged by {@link FcmService}.
+     */
+    private void tellAppsAfterCommit(String topic, String colour) {
+        Map<String, String> data = Map.of("type", APP_SETTINGS_PUSH, "silent", "true", "brandColour", colour);
+        Runnable send = () -> fcmService.sendDataToTopic(topic, data);
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            send.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                send.run();
+            }
+        });
     }
 
     @Transactional
