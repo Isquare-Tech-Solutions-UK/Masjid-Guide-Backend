@@ -43,7 +43,7 @@ public class QuickSettingsService {
     public static final int MAX_CATEGORIES = 6;
     public static final int MAX_CATEGORY_LENGTH = 40;
     /** A masjid starts with these; they can be renamed, switched off or added to. */
-    public static final List<String> DEFAULT_CATEGORIES = List.of("Masjid development", "Education & Dawah",
+    public static final List<String> DEFAULT_CATEGORIES = List.of("Masjid development", "Education & Da'wah",
             "Charity & welfare", "Help a brother or sister");
 
     private final CurrentMasjid currentMasjid;

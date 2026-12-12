@@ -22,7 +22,7 @@ public class DonationCauseCreateRequest {
     public static class DonationCauseData {
 
         @NotBlank
-        @Schema(description = "Name of the donation cause", example = "Charity & Welfare", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "Name of the donation cause", example = "Charity & welfare", requiredMode = Schema.RequiredMode.REQUIRED)
         private String cause;
     }
 }

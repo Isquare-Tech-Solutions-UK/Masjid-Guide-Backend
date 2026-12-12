@@ -89,7 +89,7 @@ public class AccountService {
     public AccountView updateDetails(AdminUser me, AccountRequests.Details d) {
         AdminUser admin = adminUserRepository.findById(me.getId()).orElseThrow();
         admin.setFullName(d.fullName().trim());
-        admin.setMobile(d.mobile() == null || d.mobile().isBlank() ? null : d.mobile().trim());
+        admin.setMobile(com.masjidapp.validation.UkFormats.normalizePhone(d.mobile()));
         String email = d.email().trim().toLowerCase(Locale.ROOT);
         if (!email.equals(admin.getEmail())) {
             if (adminUserRepository.findByEmail(email).filter(other -> !other.getId().equals(admin.getId())).isPresent()) {

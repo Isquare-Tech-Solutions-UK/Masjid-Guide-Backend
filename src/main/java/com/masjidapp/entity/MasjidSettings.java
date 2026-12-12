@@ -266,12 +266,14 @@ public class MasjidSettings implements MasjidContent {
         private String line1;
         private String line2;
         private String city;
+        @com.masjidapp.validation.UkPostcode
         private String postcode;
         private String country;
     }
 
     @Data @NoArgsConstructor @AllArgsConstructor @Builder
     public static class Contact {
+        @com.masjidapp.validation.UkPhone
         private String phone;
         private String email;
         private String website;

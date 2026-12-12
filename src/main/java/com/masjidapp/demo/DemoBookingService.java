@@ -114,7 +114,7 @@ public class DemoBookingService {
                 .email(r.email().trim())
                 .masjidName(r.masjidName().trim())
                 .town(r.town().trim())
-                .phone(r.phone() == null || r.phone().isBlank() ? null : r.phone().trim())
+                .phone(com.masjidapp.validation.UkFormats.normalizePhone(r.phone()))
                 .topics(topics.isEmpty() ? null : String.join(", ", topics))
                 .createdAt(clock.instant())
                 .build();

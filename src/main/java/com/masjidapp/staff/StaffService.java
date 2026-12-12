@@ -53,7 +53,7 @@ public class StaffService {
 
     /** Donation causes every new masjid starts with. */
     static final List<String> DEFAULT_DONATION_CAUSES =
-            List.of("General", "Masjid Development", "Education & Dawa'h", "Charity & Welfare");
+            List.of("General", "Masjid development", "Education & Da'wah", "Charity & welfare");
 
     private static final SecureRandom RANDOM = new SecureRandom();
 

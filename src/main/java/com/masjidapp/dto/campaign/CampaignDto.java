@@ -23,6 +23,11 @@ public class CampaignDto {
     private CampaignStatus status;
     private BigDecimal goalAmount;
     private BigDecimal raisedAmount;
+    /**
+     * Raised as a whole percentage of the goal, rounded down (so 100 only once the goal is met)
+     * and capped at 100. The one figure every screen shows (MG-218, B8); null without a goal.
+     */
+    private Integer percentRaised;
     private Integer donorCount;
     private LocalDate startDate;
     private LocalDate endDate;
@@ -51,6 +56,7 @@ public class CampaignDto {
                 .status(campaign.getStatus())
                 .goalAmount(campaign.getGoalAmount())
                 .raisedAmount(campaign.getRaisedAmount())
+                .percentRaised(percentRaised(campaign.getRaisedAmount(), campaign.getGoalAmount()))
                 .donorCount(campaign.getDonorCount())
                 .startDate(campaign.getStartDate())
                 .endDate(campaign.getEndDate())
@@ -68,6 +74,13 @@ public class CampaignDto {
                 .showRecentDonors(campaign.isShowRecentDonors())
                 .thankYouMessage(campaign.getThankYouMessage())
                 .build();
+    }
+
+    public static Integer percentRaised(BigDecimal raised, BigDecimal goal) {
+        if (goal == null || goal.signum() <= 0) return null;
+        BigDecimal r = raised == null ? BigDecimal.ZERO : raised;
+        int pct = r.multiply(BigDecimal.valueOf(100)).divide(goal, 0, java.math.RoundingMode.FLOOR).intValue();
+        return Math.max(0, Math.min(100, pct));
     }
 
     public static List<Integer> parseAmounts(String csv) {

@@ -1,5 +1,7 @@
 package com.masjidapp.staff;
 
+import com.masjidapp.onboarding.SetupSteps;
+import com.masjidapp.validation.UkFormats;
 import com.masjidapp.demo.DemoBooking;
 import com.masjidapp.demo.DemoBookingRepository;
 import com.masjidapp.demo.live.LiveDemoProperties;
@@ -145,37 +147,44 @@ public class ConsoleService {
             Instant screenAt = jdbc.query("SELECT min(paired_at) AS at FROM tv_screens WHERE masjid_id = :m", p,
                     rs -> rs.next() ? instant(rs, "at") : null);
 
+            // The shared step list (SetupSteps), with each step's state for this masjid.
             List<SetupStep> setup = new ArrayList<>();
             boolean ownPassword = admin != null && !admin.isMustChangePassword() && admin.getPasswordSetAt() != null;
-            setup.add(new SetupStep("password", "Signed in and set their own password",
-                    ownPassword ? "done" : admin != null && admin.getFirstLoginAt() != null ? "in_progress" : "not_yet",
-                    ownPassword ? at(admin.getPasswordSetAt()) : null, false));
-            boolean details = s != null && (StringUtils.hasText(s.getAbout()) || StringUtils.hasText(s.getLogoUrl()));
-            setup.add(new SetupStep("details", "Checked the masjid details", details ? "done" : "not_yet",
-                    details ? at(s.getUpdatedAt()) : null, false));
-            setup.add(new SetupStep("prayer", "Added prayer times", prayerAt != null ? "done" : "not_yet", prayerAt, false));
+            int wizardStep = admin == null ? 0 : admin.getOnboardingStep();
+            boolean wizardDone = admin != null && AdminUser.ONBOARDING_DONE.equals(admin.getOnboardingStatus());
+            boolean details = wizardDone || wizardStep > 1
+                    || (s != null && (StringUtils.hasText(s.getAbout()) || StringUtils.hasText(s.getLogoUrl())));
             boolean donations = s != null && com.masjidapp.dto.response.MemberMasjidInfoResponse.donationsEnabled(s);
-            setup.add(new SetupStep("donations", "Connected donations", donations ? "done" : "not_yet",
-                    donations ? s.getStripeKeysUpdatedAt() : null, true));
+            String appStatus = s == null ? "not_started" : s.getAppStatus();
+            boolean appLive = "live".equals(appStatus);
+            boolean pagesLive = s != null && s.isWebsiteEnabled();
+            boolean screensLive = screenAt != null;
+            boolean hasApp = m.isProductApp();
+            boolean hasPages = m.isProductPages() || pagesLive;
+            boolean hasScreens = m.isProductScreens() || screensLive;
+            int products = (hasApp ? 1 : 0) + (hasPages ? 1 : 0) + (hasScreens ? 1 : 0);
+            int live = (hasApp && appLive ? 1 : 0) + (hasPages && pagesLive ? 1 : 0) + (hasScreens && screensLive ? 1 : 0);
+            for (SetupSteps.Step step : SetupSteps.all(hasApp, hasPages, hasScreens)) {
+                switch (step.key()) {
+                    case SetupSteps.PASSWORD -> setup.add(new SetupStep(step.key(), step.label(),
+                            ownPassword ? "done" : admin != null && admin.getFirstLoginAt() != null ? "in_progress" : "not_yet",
+                            ownPassword ? at(admin.getPasswordSetAt()) : null, step.optional()));
+                    case SetupSteps.DETAILS -> setup.add(new SetupStep(step.key(), step.label(), details ? "done" : "not_yet",
+                            details && s != null ? at(s.getUpdatedAt()) : null, step.optional()));
+                    case SetupSteps.PRAYER -> setup.add(new SetupStep(step.key(), step.label(),
+                            prayerAt != null ? "done" : "not_yet", prayerAt, step.optional()));
+                    case SetupSteps.DONATIONS -> setup.add(new SetupStep(step.key(), step.label(),
+                            donations ? "done" : "not_yet", donations ? s.getStripeKeysUpdatedAt() : null, step.optional()));
+                    default -> setup.add(new SetupStep(step.key(), step.label(),
+                            products > 0 && live == products ? "done" : live > 0 || wizardDone || wizardStep > 4 ? "in_progress" : "not_yet",
+                            hasPages && pagesLive ? s.getWebsitePublishedAt() : screenAt, step.optional()));
+                }
+            }
 
             Map<String, String> productStates = new LinkedHashMap<>();
-            String appStatus = s == null ? "not_started" : s.getAppStatus();
-            productStates.put("app", productState(m, m.isProductApp(), "live".equals(appStatus)));
-            productStates.put("pages", productState(m, m.isProductPages(), s != null && s.isWebsiteEnabled()));
-            productStates.put("screens", productState(m, m.isProductScreens(), screenAt != null));
-            if (m.isProductApp()) {
-                setup.add(new SetupStep("app", "Application",
-                        "live".equals(appStatus) ? "done" : "in_review".equals(appStatus) ? "in_progress" : "not_yet",
-                        null, false));
-            }
-            if (m.isProductPages()) {
-                boolean on = s != null && s.isWebsiteEnabled();
-                setup.add(new SetupStep("pages", "Pages", on ? "done" : "not_yet",
-                        on ? s.getWebsitePublishedAt() : null, false));
-            }
-            if (m.isProductScreens()) {
-                setup.add(new SetupStep("screens", "Screens", screenAt != null ? "done" : "not_yet", screenAt, false));
-            }
+            productStates.put("app", productState(m, hasApp, appLive));
+            productStates.put("pages", productState(m, hasPages, pagesLive));
+            productStates.put("screens", productState(m, hasScreens, screensLive));
 
             AdminLogin login = admin == null ? null : new AdminLogin(admin.getId(), admin.getFullName(),
                     admin.getRoleTitle(), admin.getEmail(), admin.getMobile(), admin.getUsername(),
@@ -286,7 +295,7 @@ public class ConsoleService {
                     .username(username)
                     .fullName(a.fullName().trim())
                     .roleTitle(blankToNull(a.role()))
-                    .mobile(blankToNull(a.mobile()))
+                    .mobile(UkFormats.normalizePhone(a.mobile()))
                     .passwordHash(passwordEncoder.encode(password))
                     .mustChangePassword(true)
                     .tempPasswordExpiresAt(now.plusDays(TEMP_PASSWORD_DAYS))
@@ -296,7 +305,6 @@ public class ConsoleService {
             membershipRepository.save(AdminMasjidMembership.builder()
                     .adminUserId(admin.getId())
                     .masjidId(masjidId)
-                    .role(com.masjidapp.entity.MasjidRole.owner)
                     .invitedBy(actor.staff() == null ? null : actor.staff().getId())
                     .build());
 
@@ -542,11 +550,11 @@ public class ConsoleService {
         MasjidSettings.Address address = s.getAddress() != null ? s.getAddress() : new MasjidSettings.Address();
         address.setLine1(blankToNull(d.address()));
         address.setCity(blankToNull(d.city()));
-        address.setPostcode(blankToNull(d.postcode()));
+        address.setPostcode(UkFormats.normalizePostcode(d.postcode()));
         address.setCountry(blankToNull(d.country()));
         s.setAddress(address);
         MasjidSettings.Contact contact = s.getContact() != null ? s.getContact() : new MasjidSettings.Contact();
-        contact.setPhone(blankToNull(d.phone()));
+        contact.setPhone(UkFormats.normalizePhone(d.phone()));
         contact.setEmail(d.email() == null ? null : blankToNull(d.email().toLowerCase(Locale.ROOT)));
         s.setContact(contact);
         s.setCharityNumber(blankToNull(d.charityNumber()));
@@ -571,14 +579,17 @@ public class ConsoleService {
         return plan;
     }
 
-    /** The Application is not on the Free plan. */
-    /** The products a masjid gets; with pricing off nothing is held back by the plan. */
+    /**
+     * The products a masjid gets. The Application is never on the Free plan (MG-218, B11: the
+     * admin's plan page, the set-up steps and the console agree); with pricing off nothing else
+     * is held back by the plan.
+     */
     static Products products(String plan, ProductsInput input, boolean pricingEnabled) {
-        boolean appAllowed = !pricingEnabled || !"free".equals(plan);
+        boolean appAllowed = !"free".equals(plan);
         if (input == null) {
             return pricingEnabled
                     ? new Products(appAllowed, true, !"starter".equals(plan))
-                    : new Products(true, true, true);
+                    : new Products(appAllowed, true, true);
         }
         return new Products(input.app() && appAllowed, input.pages(), input.screens());
     }

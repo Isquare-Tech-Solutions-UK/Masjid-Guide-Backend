@@ -91,19 +91,35 @@ class AdminNotificationsIntegrationTest {
     @Test
     void missingPrayerTimesLineGoesAwayOnceTheWeekIsFilled() throws Exception {
         LocalDate today = LocalDate.now(java.time.ZoneId.of("Europe/London"));
+        LocalDate gap = today.plusDays(3);
         TenantContext.runAs(masjid.getId(), () -> {
-            for (int i = -1; i < 9; i++) {
-                if (i == 3) continue;
-                prayerTimeRepository.save(PrayerTime.builder().date(today.plusDays(i)).hijriDate("h")
+            for (LocalDate d = today.withDayOfMonth(1); d.isBefore(today.plusDays(9)); d = d.plusDays(1)) {
+                if (d.equals(gap)) continue;
+                prayerTimeRepository.save(PrayerTime.builder().date(d).hijriDate("h")
                         .prayers(objectMapper.createObjectNode()).build());
             }
         });
         JsonNode list = data(get("/admin/notifications"), token);
-        assertThat(list.at("/items/0/title").asText()).startsWith("Prayer times missing from ").doesNotContain("today");
+        assertThat(list.at("/items/0/title").asText()).startsWith("Prayer times missing for ").doesNotContain("today");
 
-        TenantContext.runAs(masjid.getId(), () -> prayerTimeRepository.save(PrayerTime.builder().date(today.plusDays(3))
+        TenantContext.runAs(masjid.getId(), () -> prayerTimeRepository.save(PrayerTime.builder().date(gap)
                 .hijriDate("h").prayers(objectMapper.createObjectNode()).build()));
         assertThat(data(get("/admin/notifications"), token).at("/items")).isEmpty();
+    }
+
+    @Test
+    void aGapEarlierThisMonthIsReportedToo() throws Exception {
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Europe/London"));
+        LocalDate first = today.withDayOfMonth(1);
+        TenantContext.runAs(masjid.getId(), () -> {
+            for (LocalDate d = first.plusDays(1); d.isBefore(today.plusDays(9)); d = d.plusDays(1)) {
+                prayerTimeRepository.save(PrayerTime.builder().date(d).hijriDate("h")
+                        .prayers(objectMapper.createObjectNode()).build());
+            }
+        });
+        JsonNode item = data(get("/admin/notifications"), token).at("/items/0");
+        assertThat(item.at("/kind").asText()).isEqualTo("prayer_times_missing");
+        assertThat(item.at("/body").asText()).contains(java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.UK).format(first));
     }
 
     private JsonNode data(MockHttpServletRequestBuilder request, String bearer) throws Exception {
