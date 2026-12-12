@@ -76,8 +76,10 @@ services:
       SERVER_PORT: "8080"
       # Multi-tenancy: {slug}.BASE_DOMAIN is a masjid.
       APP_TENANCY_BASE_DOMAIN: ${BASE_DOMAIN}
+      # Masjid websites are https://{slug}.BASE_DOMAIN; the TV's scan-to-give QR links
+      # to {slug}.BASE_DOMAIN/donate. Don't set APP_WEBSITE_URL here: it is a local-testing
+      # override that sends every masjid's QR code to that one address.
       APP_WEBSITE_DOMAIN: ${BASE_DOMAIN}
-      APP_WEBSITE_URL: https://${BASE_DOMAIN}
       APP_CONSOLE_URL: https://admin.${BASE_DOMAIN}
       APP_PUBLIC_API_URL: https://api.${BASE_DOMAIN}/api/v1
       # Instant website refresh after a save; the secret (APP_PAGES_REVALIDATE_SECRET) is in Infisical.
