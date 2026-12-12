@@ -222,7 +222,7 @@ invite, re-invite and remove admins, and change roles
 (`PUT /admin/account/admins/{id}/role {role}`); anyone else gets
 `403 OWNER_ONLY`. A masjid always keeps at least one owner: the last owner
 can't be removed or step down. The admin our team creates with a masjid is
-its owner, and V31 made the first admin of every existing masjid its owner.
+its owner, and V34 made the first admin of every existing masjid its owner.
 Invites take an optional `role` (default `admin`). Login, `/admin/auth/me`
 (`masjidRole`) and `/admin/account` (`me.role`, `admins[].role`) say who is
 what.
