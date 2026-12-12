@@ -1,5 +1,7 @@
 package com.masjidapp.staff;
 
+import com.masjidapp.plans.PlanFeature;
+import com.masjidapp.plans.PlanService;
 import com.masjidapp.demo.DemoBooking;
 import com.masjidapp.demo.DemoBookingRepository;
 import com.masjidapp.demo.live.LiveDemoProperties;
@@ -23,7 +25,6 @@ import com.masjidapp.service.SettingsService;
 import com.masjidapp.staff.ConsoleRequests.AdminInput;
 import com.masjidapp.staff.ConsoleRequests.Details;
 import com.masjidapp.staff.ConsoleRequests.Onboard;
-import com.masjidapp.staff.ConsoleRequests.ProductsInput;
 import com.masjidapp.staff.ConsoleViews.AddressCheck;
 import com.masjidapp.staff.ConsoleViews.AdminLogin;
 import com.masjidapp.staff.ConsoleViews.AdminSummary;
@@ -60,7 +61,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -68,6 +68,7 @@ import static com.masjidapp.staff.ConsoleActivity.EDIT;
 import static com.masjidapp.staff.ConsoleActivity.LOGIN;
 import static com.masjidapp.staff.ConsoleActivity.ONBOARDING;
 import static com.masjidapp.staff.ConsoleActivity.PAUSE_REMOVE;
+import static com.masjidapp.staff.ConsoleActivity.PLAN;
 import static com.masjidapp.staff.ConsoleViews.at;
 
 /**
@@ -80,7 +81,6 @@ import static com.masjidapp.staff.ConsoleViews.at;
 @RequiredArgsConstructor
 public class ConsoleService {
 
-    static final Set<String> PLANS = Set.of("free", "starter", "pro");
     /** How long a temporary password works. */
     static final int TEMP_PASSWORD_DAYS = 7;
     static final Pattern SLUG = Pattern.compile("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$");
@@ -104,6 +104,7 @@ public class ConsoleService {
     private final TransactionTemplate transactionTemplate;
     private final NamedParameterJdbcTemplate jdbc;
     private final ConsoleActivity activity;
+    private final PlanService planService;
 
     /** Where admins sign in: the shared console; a {slug} in it is replaced. */
     @Value("${app.links.console-url:https://admin.masjidguide.com}")
@@ -111,13 +112,6 @@ public class ConsoleService {
 
     @Value("${app.links.website-domain:masjidguide.com}")
     private String websiteDomain;
-
-    /**
-     * Off for the launch: every product is free on every plan, so the Free plan
-     * keeps the Application too. Turn on when plans are priced.
-     */
-    @Value("${app.pricing.enabled:false}")
-    private boolean pricingEnabled;
 
     /** Who did it, as the console shows it. */
     record Actor(AdminUser staff, String ip, String userAgent) {
@@ -160,20 +154,21 @@ public class ConsoleService {
 
             Map<String, String> productStates = new LinkedHashMap<>();
             String appStatus = s == null ? "not_started" : s.getAppStatus();
-            productStates.put("app", productState(m, m.isProductApp(), "live".equals(appStatus)));
-            productStates.put("pages", productState(m, m.isProductPages(), s != null && s.isWebsiteEnabled()));
-            productStates.put("screens", productState(m, m.isProductScreens(), screenAt != null));
-            if (m.isProductApp()) {
+            Products onPlan = row.products();
+            productStates.put("app", productState(m, onPlan.app(), "live".equals(appStatus)));
+            productStates.put("pages", productState(m, onPlan.pages(), s != null && s.isWebsiteEnabled()));
+            productStates.put("screens", productState(m, onPlan.screens(), screenAt != null));
+            if (onPlan.app()) {
                 setup.add(new SetupStep("app", "Application",
                         "live".equals(appStatus) ? "done" : "in_review".equals(appStatus) ? "in_progress" : "not_yet",
                         null, false));
             }
-            if (m.isProductPages()) {
+            if (onPlan.pages()) {
                 boolean on = s != null && s.isWebsiteEnabled();
                 setup.add(new SetupStep("pages", "Pages", on ? "done" : "not_yet",
                         on ? s.getWebsitePublishedAt() : null, false));
             }
-            if (m.isProductScreens()) {
+            if (onPlan.screens()) {
                 setup.add(new SetupStep("screens", "Screens", screenAt != null ? "done" : "not_yet", screenAt, false));
             }
 
@@ -237,7 +232,7 @@ public class ConsoleService {
             throw MARequestException.forField("slug", problem);
         }
         String plan = plan(request.plan());
-        Products products = products(plan, request.products(), pricingEnabled);
+        Products products = products(planService.plan(plan));
         String username = a.username().trim().toLowerCase(Locale.ROOT);
         if (!USERNAME.matcher(username).matches()) {
             throw MARequestException.forField("username", "Use lower-case letters and numbers, with dots between words");
@@ -456,27 +451,26 @@ public class ConsoleService {
         log.info("Masjid removed from the console: {}", masjidId);
     }
 
-    public MasjidDetail changePlan(UUID masjidId, String rawPlan, ProductsInput input, Actor actor) {
+    /** Moves the masjid to another plan: it gets that plan's features at once. */
+    public MasjidDetail changePlan(UUID masjidId, String rawPlan, Actor actor) {
         String plan = plan(rawPlan);
-        Products products = products(plan, input, pricingEnabled);
+        Products products = products(planService.plan(plan));
         TenantContext.runAsRoot(() -> transactionTemplate.executeWithoutResult(status -> {
             Masjid masjid = masjid(masjidId);
-            String old = PlanNames.of(masjid.getPlan());
-            Products oldProducts = Products.of(masjid);
+            String old = PlanService.keyOf(masjid.getPlan());
+            if (plan.equals(old)) {
+                return;
+            }
             masjid.setPlan(plan);
             masjid.setProductApp(products.app());
             masjid.setProductPages(products.pages());
             masjid.setProductScreens(products.screens());
-            if (!plan.equals(old)) {
-                masjid.setPlanSince(LocalDateTime.now());
-            }
+            masjid.setPlanSince(LocalDateTime.now());
             masjid.setPlanSetBy(actor.name());
             masjidRepository.save(masjid);
-            String summary = plan.equals(old) ? "Changed the products on the " + PlanNames.name(plan) + " plan"
-                    : "Changed the plan from " + PlanNames.name(old) + " to " + PlanNames.name(plan);
-            activity.record(masjidId, actor.staff(), "UPDATE", EDIT, summary,
-                    Map.of("plan", old, "products", oldProducts), Map.of("plan", plan, "products", products),
-                    actor.ip(), actor.userAgent());
+            activity.record(masjidId, actor.staff(), "UPDATE", PLAN,
+                    "Changed the plan from " + planService.plan(old).name() + " to " + planService.plan(plan).name(),
+                    Map.of("plan", old), Map.of("plan", plan), actor.ip(), actor.userAgent());
         }));
         return detail(masjidId);
     }
@@ -503,7 +497,7 @@ public class ConsoleService {
                 """, new MapSqlParameterSource("m", onlyId), (rs, i) -> row(rs)));
     }
 
-    private static MasjidRow row(ResultSet rs) throws SQLException {
+    private MasjidRow row(ResultSet rs) throws SQLException {
         String fullName = rs.getString("full_name");
         AdminSummary admin = fullName == null ? null
                 : new AdminSummary(fullName, instant(rs, "last_login_at"), instant(rs, "first_login_at"));
@@ -512,11 +506,10 @@ public class ConsoleService {
         boolean live = admin != null && admin.firstLoginAt() != null && !rs.getBoolean("must_change_password")
                 && rs.getBoolean("has_prayer");
         String lifecycle = Masjid.STATUS_SUSPENDED.equals(status) ? "paused" : live ? "live" : "setup";
-        String plan = PlanNames.of(rs.getString("plan"));
-        boolean app = rs.getBoolean("product_app") && !"free".equals(plan);
+        String plan = PlanService.keyOf(rs.getString("plan"));
         return new MasjidRow(rs.getObject("id", UUID.class), rs.getString("slug"), rs.getString("name"), status,
                 rs.getString("timezone"), rs.getString("city"), rs.getString("country"), rs.getString("line1"), plan,
-                new Products(app, rs.getBoolean("product_pages"), rs.getBoolean("product_screens")), lifecycle, admin,
+                products(planService.plan(plan)), lifecycle, admin,
                 instant(rs, "created_at"));
     }
 
@@ -564,22 +557,16 @@ public class ConsoleService {
 
     private static String plan(String raw) {
         String plan = raw == null ? "free" : raw.trim().toLowerCase(Locale.ROOT);
-        if (!PLANS.contains(plan)) {
+        if (!PlanService.KEYS.contains(plan)) {
             throw MARequestException.forField("plan", "Pick Free, Starter or Pro");
         }
         return plan;
     }
 
-    /** The Application is not on the Free plan. */
-    /** The products a masjid gets; with pricing off nothing is held back by the plan. */
-    static Products products(String plan, ProductsInput input, boolean pricingEnabled) {
-        boolean appAllowed = !pricingEnabled || !"free".equals(plan);
-        if (input == null) {
-            return pricingEnabled
-                    ? new Products(appAllowed, true, !"starter".equals(plan))
-                    : new Products(true, true, true);
-        }
-        return new Products(input.app() && appAllowed, input.pages(), input.screens());
+    /** The products a plan includes. */
+    static Products products(PlanService.Plan plan) {
+        return new Products(plan.has(PlanFeature.PRODUCT_APP), plan.has(PlanFeature.PRODUCT_PAGES),
+                plan.has(PlanFeature.PRODUCT_SCREENS));
     }
 
     private static String productState(Masjid m, boolean onPlan, boolean live) {
@@ -634,22 +621,4 @@ public class ConsoleService {
         return t == null ? null : t.toInstant();
     }
 
-    /** Plan names as the console shows them; anything unknown counts as free. */
-    static final class PlanNames {
-        private PlanNames() {
-        }
-
-        static String of(String raw) {
-            String plan = raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
-            return PLANS.contains(plan) ? plan : "free";
-        }
-
-        static String name(String plan) {
-            return switch (Objects.requireNonNullElse(plan, "free")) {
-                case "starter" -> "Starter";
-                case "pro" -> "Pro";
-                default -> "Free";
-            };
-        }
-    }
 }

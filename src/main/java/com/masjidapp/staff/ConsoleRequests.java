@@ -79,7 +79,12 @@ public final class ConsoleRequests {
     public record Remove(@NotBlank String confirmName) {
     }
 
-    public record Plan(@NotBlank String plan, @NotNull ProductsInput products) {
+    /** {@code products} is still accepted from older consoles and ignored: the plan decides. */
+    public record Plan(@NotBlank String plan, ProductsInput products) {
+    }
+
+    /** A plan's features to change; keys left out keep their value. */
+    public record PlanFeatures(@NotNull java.util.Map<String, Object> features) {
     }
 
     public record EmailLogin(@NotBlank String temporaryPassword) {

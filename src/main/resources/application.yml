@@ -133,10 +133,6 @@ app:
   bootstrap-staff:
     email: ${APP_BOOTSTRAP_STAFF_EMAIL:}
     password: ${APP_BOOTSTRAP_STAFF_PASSWORD:}
-  # Plans and their limits. Off for the launch: every product is free for every
-  # masjid. Turn on once pricing is final (see ConsoleService.products).
-  pricing:
-    enabled: ${APP_PRICING_ENABLED:false}
   links:
     # The shared admin console (admins land on their own masjid); used in
     # password and invitation emails.

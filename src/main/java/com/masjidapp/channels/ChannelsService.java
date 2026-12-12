@@ -1,5 +1,6 @@
 package com.masjidapp.channels;
 
+import com.masjidapp.plans.PlanService;
 import com.masjidapp.entity.Masjid;
 import com.masjidapp.entity.MasjidSettings;
 import com.masjidapp.exception.MARequestException;
@@ -29,7 +30,6 @@ public class ChannelsService {
     /** Colours offered before MG-212 (blue, gold, slate): a masjid that already has one can keep it. */
     static final Set<String> EARLIER_BRAND_COLOURS = Set.of("#1d4ed8", "#8f6806", "#36394a");
     /** The plans a masjid can be on. */
-    static final Set<String> PLANS = Set.of("free", "starter", "pro");
     static final String APP_STORE = "https://apps.apple.com/";
     static final String PLAY_STORE = "https://play.google.com/";
     /** The website looks on offer (Admin "Change the look"; the website draws the same ten). */
@@ -65,8 +65,7 @@ public class ChannelsService {
 
     /** The masjid's plan, lower case; anything unknown counts as free. */
     static String planOf(Masjid masjid) {
-        String plan = masjid.getPlan() == null ? "" : masjid.getPlan().trim().toLowerCase();
-        return PLANS.contains(plan) ? plan : "free";
+        return PlanService.keyOf(masjid.getPlan());
     }
 
     @Transactional

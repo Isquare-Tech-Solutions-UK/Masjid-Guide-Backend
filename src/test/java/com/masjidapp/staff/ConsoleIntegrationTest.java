@@ -147,7 +147,7 @@ class ConsoleIntegrationTest {
                 .andExpect(jsonPath("$.data.setup[0].key").value("password"))
                 .andExpect(jsonPath("$.data.setup[0].state").value("in_progress"))
                 .andExpect(jsonPath("$.data.productStates.app").value("waiting"))
-                .andExpect(jsonPath("$.data.productStates.screens").value("off"))
+                .andExpect(jsonPath("$.data.productStates.screens").value("waiting"))  // Starter includes Screens
                 .andExpect(jsonPath("$.data.recentActivity[0].type").isNotEmpty());
     }
 
@@ -198,13 +198,14 @@ class ConsoleIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.paused").doesNotExist());
 
-        // Free has no Application, whatever is asked for.
+        // The plan decides the products; products sent by an older console are ignored.
         mvc.perform(staff(put("/staff/masjids/" + id + "/plan"), "/staff/masjids/" + id + "/plan")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"plan\":\"free\",\"products\":{\"app\":true,\"pages\":true,\"screens\":false}}"))
+                        .content("{\"plan\":\"free\",\"products\":{\"app\":false,\"pages\":true,\"screens\":false}}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.plan").value("free"))
-                .andExpect(jsonPath("$.data.products.app").value(false))
+                .andExpect(jsonPath("$.data.products.app").value(true))
+                .andExpect(jsonPath("$.data.products.screens").value(true))
                 .andExpect(jsonPath("$.data.planSetBy").value("Yusuf Ahmed"));
 
         mvc.perform(staff(put("/staff/masjids/" + id), "/staff/masjids/" + id)
@@ -229,6 +230,51 @@ class ConsoleIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
         assertThat(activity).contains("Paused the masjid · Reason: Plan not paid", "Turned the masjid back on",
                 "Changed the plan from Starter to Free", "Removed the masjid", "Created the masjid");
+    }
+
+    @Test
+    void ourTeamConfiguresWhatAPlanIncludes() throws Exception {
+        JsonNode plans = json(mvc.perform(staff(get("/staff/plans"), "/staff/plans"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.plans[0].key").value("free"))
+                .andExpect(jsonPath("$.data.plans[2].key").value("pro"))
+                .andExpect(jsonPath("$.data.features[0].key").value("product.app"))
+                .andReturn().getResponse().getContentAsString());
+        JsonNode pro = plans.at("/data/plans/2/features");
+        boolean slides = pro.get("tv.custom_slides").asBoolean();
+        JsonNode screens = pro.get("tv.screens");
+
+        try {
+            mvc.perform(staff(put("/staff/plans/pro"), "/staff/plans/pro").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"features\":{\"tv.custom_slides\":" + !slides + ",\"tv.screens\":7}}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.features['tv.custom_slides']").value(!slides))
+                    .andExpect(jsonPath("$.data.features['tv.screens']").value(7))
+                    .andExpect(jsonPath("$.data.updatedBy").value("Yusuf Ahmed"));
+
+            mvc.perform(path(get("/public/plans"), "/public/plans"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.plans[2].features['tv.screens']").value(7));
+
+            String activity = mvc.perform(staff(get("/staff/activity"), "/staff/activity"))
+                    .andReturn().getResponse().getContentAsString();
+            assertThat(activity).contains("Set TV screens to 7", "on the Pro plan");
+        } finally {
+            mvc.perform(staff(put("/staff/plans/pro"), "/staff/plans/pro").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"features\":{\"tv.custom_slides\":" + slides + ",\"tv.screens\":" + screens + "}}"))
+                    .andExpect(status().isOk());
+        }
+
+        // Wrong keys and values are refused.
+        mvc.perform(staff(put("/staff/plans/pro"), "/staff/plans/pro").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"features\":{\"tv.wallpaper\":true}}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(staff(put("/staff/plans/pro"), "/staff/plans/pro").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"features\":{\"tv.screens\":-1}}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(staff(put("/staff/plans/gold"), "/staff/plans/gold").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"features\":{}}"))
+                .andExpect(status().isNotFound());
     }
 
     @Test
