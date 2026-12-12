@@ -19,7 +19,15 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import java.util.Map;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -81,6 +89,27 @@ class ChannelsIntegrationTest {
         mvc.perform(member(get("/member/masjid")))
                 .andExpect(jsonPath("$.data.appName").value("Abu Bakar"))
                 .andExpect(jsonPath("$.data.brandColour").value("#0f6e6e"));
+    }
+
+    @Test
+    void aNewBrandColourIsPushedToTheMasjidsApps() throws Exception {
+        String topic = "m-" + masjid.getId() + "-prayer-updates";
+        data(put("/admin/channels/app").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"appName\":\"Abu Bakar\",\"brandColour\":\"#1E3A6E\"}"));
+        verify(fcmService).sendDataToTopic(topic,
+                Map.of("type", "app_settings", "silent", "true", "brandColour", "#1e3a6e"));
+
+        // Saving the same colour again (only the name changed) sends nothing.
+        clearInvocations(fcmService);
+        data(put("/admin/channels/app").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"appName\":\"Abu Bakr\",\"brandColour\":\"#1e3a6e\"}"));
+        verify(fcmService, never()).sendDataToTopic(anyString(), anyMap());
+
+        // A rejected colour sends nothing either.
+        mvc.perform(admin(put("/admin/channels/app")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"appName\":\"A\",\"brandColour\":\"#ff0000\"}"))
+                .andExpect(status().isBadRequest());
+        verify(fcmService, never()).sendDataToTopic(any(), any());
     }
 
     @Test
