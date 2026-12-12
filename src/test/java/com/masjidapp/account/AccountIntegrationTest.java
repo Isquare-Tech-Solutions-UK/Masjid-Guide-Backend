@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.masjidapp.email.EmailService;
 import com.masjidapp.entity.AdminUser;
 import com.masjidapp.entity.Masjid;
+import com.masjidapp.repository.AdminUserRepository;
 import com.masjidapp.service.FcmService;
 import com.masjidapp.service.S3Service;
 import com.masjidapp.tenant.TenantResolutionFilter;
@@ -48,6 +49,7 @@ class AccountIntegrationTest {
     @Autowired private MockMvc mvc;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private TenantTestSupport support;
+    @Autowired private AdminUserRepository adminUserRepository;
 
     @MockitoBean private EmailService emailService;
     @MockitoBean private FcmService fcmService;
@@ -159,6 +161,40 @@ class AccountIntegrationTest {
         AdminUser stranger = support.createAdmin(other);
         mvc.perform(admin(delete("/admin/account/admins/" + stranger.getId())))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void onboardingProgressIsSavedUntilFinishedOrSkipped() throws Exception {
+        // An admin from before onboarding existed has nothing to save.
+        assertThat(data(get("/admin/auth/me")).at("/onboarding").isNull()).isTrue();
+        mvc.perform(admin(put("/admin/account/onboarding")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"step\":1}"))
+                .andExpect(status().isBadRequest());
+
+        // Our team created this one: onboarding waits for them.
+        AdminUser fresh = adminUserRepository.findById(admin.getId()).orElseThrow();
+        fresh.setOnboardingStatus(AdminUser.ONBOARDING_PENDING);
+        adminUserRepository.save(fresh);
+        JsonNode me = data(get("/admin/auth/me"));
+        assertThat(me.at("/onboarding/status").asText()).isEqualTo("pending");
+        assertThat(me.at("/onboarding/step").asInt()).isZero();
+
+        mvc.perform(admin(put("/admin/account/onboarding")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"step\":9}"))
+                .andExpect(status().isBadRequest());
+        JsonNode saved = data(put("/admin/account/onboarding").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"step\":3,\"donationsLater\":true}"));
+        assertThat(saved.at("/step").asInt()).isEqualTo(3);
+        assertThat(saved.at("/donationsLater").asBoolean()).isTrue();
+        assertThat(data(get("/admin/auth/me")).at("/onboarding/step").asInt()).isEqualTo(3);
+
+        assertThat(data(put("/admin/account/onboarding").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"step\":4,\"status\":\"skipped\"}")).at("/status").asText()).isEqualTo("skipped");
+        // Once skipped it stays skipped.
+        JsonNode after = data(put("/admin/account/onboarding").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\":\"pending\",\"step\":0}"));
+        assertThat(after.at("/status").asText()).isEqualTo("skipped");
+        assertThat(after.at("/step").asInt()).isEqualTo(4);
     }
 
     private int refresh(String cookie) throws Exception {

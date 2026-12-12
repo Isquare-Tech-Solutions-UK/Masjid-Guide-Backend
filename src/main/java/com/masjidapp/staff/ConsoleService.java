@@ -290,6 +290,8 @@ public class ConsoleService {
                     .passwordHash(passwordEncoder.encode(password))
                     .mustChangePassword(true)
                     .tempPasswordExpiresAt(now.plusDays(TEMP_PASSWORD_DAYS))
+                    // Their first sign-in walks them through the 4 checks (MG Dashboard 13).
+                    .onboardingStatus(AdminUser.ONBOARDING_PENDING)
                     .build());
             membershipRepository.save(AdminMasjidMembership.builder()
                     .adminUserId(admin.getId())

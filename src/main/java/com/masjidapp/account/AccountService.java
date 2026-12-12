@@ -1,5 +1,6 @@
 package com.masjidapp.account;
 
+import com.masjidapp.dto.response.AdminUserResponse;
 import com.masjidapp.email.EmailService;
 import com.masjidapp.entity.AdminMasjidMembership;
 import com.masjidapp.entity.AdminUser;
@@ -135,6 +136,33 @@ public class AccountService {
                 Masjid Guide
                 """.formatted(admin.getFullName(), admin.getEmail()));
         log.info("Email changed for admin {}", admin.getId());
+    }
+
+    /**
+     * Saves where the admin is in the first-sign-in onboarding (MG Dashboard 13),
+     * so the next sign-in reopens the first unfinished step. Once it is done or
+     * skipped it stays that way; an admin it was never offered to is refused.
+     */
+    @Transactional
+    public AdminUserResponse.OnboardingView saveOnboarding(AdminUser me, AccountRequests.Onboarding body) {
+        AdminUser admin = adminUserRepository.findById(me.getId()).orElseThrow();
+        String status = admin.getOnboardingStatus();
+        if (status == null) {
+            throw new MARequestException("There is no set-up to save for this account");
+        }
+        if (AdminUser.ONBOARDING_PENDING.equals(status)) {
+            if (body.step() != null) {
+                admin.setOnboardingStep(Math.min(body.step(), AdminUser.ONBOARDING_LAST_STEP));
+            }
+            if (body.donationsLater() != null) {
+                admin.setOnboardingDonationsLater(body.donationsLater());
+            }
+            if (body.status() != null) {
+                admin.setOnboardingStatus(body.status());
+            }
+            adminUserRepository.save(admin);
+        }
+        return AdminUserResponse.OnboardingView.of(admin);
     }
 
     /** The new password signs out every other session; this one ({@code keepRefreshToken}) stays. */

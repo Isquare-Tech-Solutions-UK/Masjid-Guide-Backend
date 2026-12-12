@@ -129,7 +129,10 @@ class ConsoleIntegrationTest {
         // The admin signs in with the username; the console tells them to choose their own password.
         mvc.perform(adminLogin(username, "Noor-4827-Kite", slug))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.user.mustChangePassword").value(true));
+                .andExpect(jsonPath("$.data.user.mustChangePassword").value(true))
+                // Their first sign-in opens the set-up (MG Dashboard 13).
+                .andExpect(jsonPath("$.data.user.onboarding.status").value("pending"))
+                .andExpect(jsonPath("$.data.user.onboarding.step").value(0));
 
         mvc.perform(staff(get("/staff/masjids/" + id), "/staff/masjids/" + id))
                 .andExpect(status().isOk())

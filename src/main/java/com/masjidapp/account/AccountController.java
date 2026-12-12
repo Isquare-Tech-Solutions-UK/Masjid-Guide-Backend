@@ -1,6 +1,7 @@
 package com.masjidapp.account;
 
 import com.masjidapp.dto.container.AuthRequestContainer;
+import com.masjidapp.dto.response.AdminUserResponse;
 import com.masjidapp.dto.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -50,6 +51,14 @@ public class AccountController {
                                                       @CookieValue(name = "refreshToken", required = false) String refreshToken) {
         service.changePassword(auth.getAdminUser(), body, refreshToken);
         return ResponseEntity.ok(ApiResponse.success(null));
+    }
+
+    @PutMapping("/onboarding")
+    @Operation(summary = "Save your place in the first-sign-in set-up",
+            description = "Only for admins our team created (onboarding not null). Finishing or skipping ends it for good.")
+    public ResponseEntity<ApiResponse<AdminUserResponse.OnboardingView>> onboarding(
+            @Valid @RequestBody AccountRequests.Onboarding body) {
+        return ResponseEntity.ok(ApiResponse.success(service.saveOnboarding(auth.getAdminUser(), body)));
     }
 
     @PostMapping("/admins")

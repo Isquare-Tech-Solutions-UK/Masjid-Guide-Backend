@@ -30,6 +30,12 @@ import java.util.UUID;
 @Builder
 public class AdminUser {
 
+    public static final String ONBOARDING_PENDING = "pending";
+    public static final String ONBOARDING_DONE = "done";
+    public static final String ONBOARDING_SKIPPED = "skipped";
+    /** Welcome, then masjid details, prayer times, donations and Application, Pages & Screens. */
+    public static final int ONBOARDING_LAST_STEP = 4;
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
@@ -108,6 +114,23 @@ public class AdminUser {
     /** Platform staff: their team, e.g. "Onboarding team". */
     @Column(name = "staff_team", length = 60)
     private String staffTeam;
+
+    /**
+     * The first-sign-in onboarding (MG Dashboard 13): "pending" until they
+     * finish or skip it ("done" / "skipped"); null when it was never offered.
+     */
+    @Column(name = "onboarding_status", length = 10)
+    private String onboardingStatus;
+
+    /** The first onboarding step not yet finished: 0 welcome, 1–4 the checks. */
+    @Column(name = "onboarding_step", nullable = false)
+    @Builder.Default
+    private int onboardingStep = 0;
+
+    /** They chose "Do this later" on the donations step. */
+    @Column(name = "onboarding_donations_later", nullable = false)
+    @Builder.Default
+    private boolean onboardingDonationsLater = false;
 
     /** They chose their own password: any temporary one is gone. */
     public void passwordChosen(LocalDateTime at) {
