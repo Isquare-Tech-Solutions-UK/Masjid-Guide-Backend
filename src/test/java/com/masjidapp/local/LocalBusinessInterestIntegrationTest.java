@@ -56,7 +56,7 @@ class LocalBusinessInterestIntegrationTest {
             assertThat(i.getBusinessName()).isEqualTo("Crayford Halal Butchers");
             assertThat(i.getWhatTheyDo()).isEqualTo("Halal butcher");
         });
-        verify(emailService).send(eq("team@example.com"), startsWith("Local business interest"), anyString());
+        verify(emailService).send(eq("team@example.com"), startsWith("Local business interest"), anyString(), anyString());
     }
 
     @Test
@@ -78,6 +78,7 @@ class LocalBusinessInterestIntegrationTest {
                 .andExpect(status().isCreated());
         assertThat(repository.count()).isZero();
         verify(emailService, never()).send(anyString(), anyString(), anyString());
+        verify(emailService, never()).send(anyString(), anyString(), anyString(), anyString());
     }
 
     private Map<String, Object> body(String website) {

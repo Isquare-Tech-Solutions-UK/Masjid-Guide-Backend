@@ -1,6 +1,7 @@
 package com.masjidapp.service.impl;
 
 import com.masjidapp.dto.response.ResetLinkResponse;
+import com.masjidapp.email.BrandedEmail;
 import com.masjidapp.email.EmailService;
 import com.masjidapp.entity.AdminUser;
 import com.masjidapp.entity.Masjid;
@@ -86,6 +87,8 @@ public class PasswordResetServiceImpl implements PasswordResetService {
         String accountName = masjid != null ? masjid.getName() + " admin" : "Masjid Guide admin";
 
         String link = createLink(admin, masjid, PasswordResetToken.PURPOSE_RESET, RESET_VALIDITY);
+        String html = BrandedEmail.resetPassword(admin.getFullName(), accountName, link,
+                (int) RESET_VALIDITY.toMinutes());
         emailService.send(admin.getEmail(), "Reset your " + accountName + " password",
                 """
                 Assalamu alaikum %s,
@@ -98,13 +101,15 @@ public class PasswordResetServiceImpl implements PasswordResetService {
                 If this wasn't you, ignore this email: your password stays the same.
 
                 Masjid Guide
-                """.formatted(admin.getFullName(), accountName, link));
+                """.formatted(admin.getFullName(), accountName, link), html);
     }
 
     @Override
     @Transactional
     public void sendInvite(AdminUser admin, Masjid masjid) {
         String link = createLink(admin, masjid, PasswordResetToken.PURPOSE_INVITE, INVITE_VALIDITY);
+        String html = BrandedEmail.invite(admin.getFullName(), masjid.getName(), link, consoleUrl(masjid),
+                (int) INVITE_VALIDITY.toDays());
         emailService.send(admin.getEmail(), "Your " + masjid.getName() + " admin account on Masjid Guide",
                 """
                 Assalamu alaikum %s,
@@ -117,7 +122,7 @@ public class PasswordResetServiceImpl implements PasswordResetService {
                 Then sign in at %s
 
                 Masjid Guide
-                """.formatted(admin.getFullName(), masjid.getName(), link, consoleUrl(masjid)));
+                """.formatted(admin.getFullName(), masjid.getName(), link, consoleUrl(masjid)), html);
     }
 
     @Override

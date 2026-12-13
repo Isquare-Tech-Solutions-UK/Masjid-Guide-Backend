@@ -78,8 +78,8 @@ class DemoBookingIntegrationTest {
             assertThat(b.getMasjidName()).isEqualTo("Masjid Abu Bakar");
             assertThat(b.getTopics()).isEqualTo("Community app, Masjid TV");
         });
-        verify(emailService).send(eq("team@example.com"), startsWith("Demo booked: Masjid Abu Bakar"), anyString());
-        verify(emailService).send(eq("imran@example.com"), startsWith("Your Masjid Guide call"), anyString());
+        verify(emailService).send(eq("team@example.com"), startsWith("Demo booked: Masjid Abu Bakar"), anyString(), anyString());
+        verify(emailService).send(eq("imran@example.com"), startsWith("Your Masjid Guide call"), anyString(), anyString());
 
         assertThat(slots().toString()).doesNotContain(startsAt);
         mvc.perform(book(startsAt, null)).andExpect(status().isConflict());
@@ -90,6 +90,7 @@ class DemoBookingIntegrationTest {
         mvc.perform(book(firstSlot(), "https://spam.example")).andExpect(status().isCreated());
         assertThat(repository.count()).isZero();
         verify(emailService, never()).send(anyString(), anyString(), anyString());
+        verify(emailService, never()).send(anyString(), anyString(), anyString(), anyString());
     }
 
     @Test

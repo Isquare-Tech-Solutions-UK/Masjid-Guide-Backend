@@ -149,10 +149,11 @@ class TestingBugsIntegrationTest {
     @Test
     void theDailyCheckReportsAGapOnceAndEmailsTheAdmins() {
         assertThat(missingPrayerTimesJob.check(masjid)).isTrue();
-        verify(emailService).send(eq(admin.getEmail()), anyString(), anyString());
+        verify(emailService).send(eq(admin.getEmail()), anyString(), anyString(), anyString());
         clearInvocations(emailService);
         assertThat(missingPrayerTimesJob.check(masjid)).isFalse();
         verify(emailService, never()).send(anyString(), anyString(), anyString());
+        verify(emailService, never()).send(anyString(), anyString(), anyString(), anyString());
     }
 
     private JsonNode create(String title, LocalDateTime date, String status, boolean complete) throws Exception {

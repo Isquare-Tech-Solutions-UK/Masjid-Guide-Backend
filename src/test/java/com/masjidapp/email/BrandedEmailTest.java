@@ -38,6 +38,51 @@ class BrandedEmailTest {
     }
 
     @Test
+    void everyEmailUsesTheSameLayout() {
+        java.util.List<String> all = java.util.List.of(
+                login("Masjid Al-Noor"),
+                BrandedEmail.invite("Yasir Ahmed", "Masjid Al-Noor", "https://admin.masjidguide.com/reset-password?token=abc",
+                        "https://admin.masjidguide.com", 7),
+                BrandedEmail.addedToMasjid("Yasir Ahmed", "Imran Khan", "Masjid Al-Noor", "https://admin.masjidguide.com"),
+                BrandedEmail.resetPassword("Yasir Ahmed", "Masjid Al-Noor admin",
+                        "https://admin.masjidguide.com/reset-password?token=abc", 30),
+                BrandedEmail.passwordChanged("Yasir Ahmed", "https://admin.masjidguide.com"),
+                BrandedEmail.confirmNewEmail("Yasir Ahmed", "https://admin.masjidguide.com/confirm-email?token=abc",
+                        "old@alnoor.org", 24),
+                BrandedEmail.emailChanged("Yasir Ahmed", "new@alnoor.org"),
+                BrandedEmail.prayerTimesMissing("Yasir Ahmed", "Masjid Al-Noor", "Prayer times missing for tomorrow",
+                        "The app, website and TV have no times to show.", "https://admin.masjidguide.com"),
+                BrandedEmail.demoBooked("Imran Khan", "Monday 4 January at 11:00", 20),
+                BrandedEmail.teamNotice("New demo call booked", "Imran booked a demo call.",
+                        java.util.List.of(new BrandedEmail.Detail("Email", "imran@example.com", false))));
+        for (String html : all) {
+            assertThat(html)
+                    .startsWith("<!DOCTYPE html>")
+                    .contains("src=\"cid:" + BrandedEmail.LOGO_CID + "\"")
+                    .contains("border-top:4px solid #E8A33D")
+                    .contains("&copy; Masjid Guide");
+        }
+    }
+
+    @Test
+    void linksBecomeButtonsWithTheLinkAsText() {
+        String link = "https://admin.masjidguide.com/reset-password?token=abc";
+        assertThat(BrandedEmail.resetPassword("Yasir Ahmed", "Masjid Al-Noor admin", link, 30))
+                .contains("Assalamu alaikum Yasir,")
+                .contains("href=\"" + link + "\"")
+                .contains(">" + link + "</a>")
+                .contains("works for 30 minutes");
+        assertThat(BrandedEmail.invite("Yasir Ahmed", "Masjid Al-Noor", link, "https://admin.masjidguide.com", 7))
+                .contains("Choose your password")
+                .contains("works for 7 days");
+    }
+
+    @Test
+    void aBlankNameStillGreets() {
+        assertThat(BrandedEmail.emailChanged("  ", "new@alnoor.org")).contains("Assalamu alaikum,");
+    }
+
+    @Test
     void valuesAreEscaped() {
         String html = login("Al <b>Noor</b> & Sons");
         assertThat(html).contains("Al &lt;b&gt;Noor&lt;/b&gt; &amp; Sons").doesNotContain("<b>Noor</b>");

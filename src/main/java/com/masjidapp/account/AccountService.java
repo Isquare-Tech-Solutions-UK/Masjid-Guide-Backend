@@ -1,6 +1,7 @@
 package com.masjidapp.account;
 
 import com.masjidapp.dto.response.AdminUserResponse;
+import com.masjidapp.email.BrandedEmail;
 import com.masjidapp.email.EmailService;
 import com.masjidapp.entity.AdminMasjidMembership;
 import com.masjidapp.entity.AdminUser;
@@ -99,17 +100,20 @@ public class AccountService {
             admin.setPendingEmail(email);
             admin.setPendingEmailTokenHash(hash(token));
             admin.setPendingEmailExpiresAt(LocalDateTime.now().plus(EMAIL_CONFIRM_VALIDITY));
+            String link = consoleUrl.replaceAll("/+$", "") + "/confirm-email?token=" + token;
+            String html = BrandedEmail.confirmNewEmail(admin.getFullName(), link, admin.getEmail(),
+                    (int) EMAIL_CONFIRM_VALIDITY.toHours());
             emailService.send(email, "Confirm your new email for Masjid Guide", """
                     Assalamu alaikum %s,
 
                     Please confirm this is your new email for signing in to Masjid Guide (the link works for 24 hours):
 
-                    %s/confirm-email?token=%s
+                    %s
 
                     Until you do, keep signing in with %s.
 
                     Masjid Guide
-                    """.formatted(admin.getFullName(), consoleUrl.replaceAll("/+$", ""), token, admin.getEmail()));
+                    """.formatted(admin.getFullName(), link, admin.getEmail()), html);
             log.info("Email change requested for admin {}", admin.getId());
         }
         adminUserRepository.save(admin);
@@ -138,7 +142,8 @@ public class AccountService {
                 You now sign in to Masjid Guide with %s. If this wasn't you, contact us straight away.
 
                 Masjid Guide
-                """.formatted(admin.getFullName(), admin.getEmail()));
+                """.formatted(admin.getFullName(), admin.getEmail()),
+                BrandedEmail.emailChanged(admin.getFullName(), admin.getEmail()));
         log.info("Email changed for admin {}", admin.getId());
     }
 
@@ -199,7 +204,8 @@ public class AccountService {
                 If this wasn't you, reset your password straight away from the sign-in page and contact us.
 
                 Masjid Guide
-                """.formatted(admin.getFullName()));
+                """.formatted(admin.getFullName()),
+                BrandedEmail.passwordChanged(admin.getFullName(), consoleUrl));
         log.info("Password changed from My account for admin {}", admin.getId());
     }
 
@@ -231,7 +237,8 @@ public class AccountService {
                     %s added you as an admin of %s. Sign in with your usual email and password at %s
 
                     Masjid Guide
-                    """.formatted(admin.getFullName(), me.getFullName(), masjid.getName(), consoleUrl));
+                    """.formatted(admin.getFullName(), me.getFullName(), masjid.getName(), consoleUrl),
+                    BrandedEmail.addedToMasjid(admin.getFullName(), me.getFullName(), masjid.getName(), consoleUrl));
         }
         audit(me, "INVITE", admin, Map.of("email", email, "role", role.name()));
         log.info("Admin {} invited to masjid {} by {}", admin.getId(), masjid.getId(), me.getId());

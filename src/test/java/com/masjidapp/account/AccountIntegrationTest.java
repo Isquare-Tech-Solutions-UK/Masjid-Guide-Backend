@@ -80,7 +80,7 @@ class AccountIntegrationTest {
         assertThat(saved.at("/me/pendingEmail").asText()).isEqualTo(newEmail);
 
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
-        verify(emailService).send(eq(newEmail), anyString(), body.capture());
+        verify(emailService).send(eq(newEmail), anyString(), body.capture(), anyString());
         Matcher m = Pattern.compile("confirm-email\\?token=([A-Za-z0-9_-]+)").matcher(body.getValue());
         assertThat(m.find()).isTrue();
 
@@ -100,7 +100,7 @@ class AccountIntegrationTest {
         JsonNode after = data(get("/admin/account"));
         assertThat(after.at("/me/email").asText()).isEqualTo(newEmail);
         assertThat(after.at("/me/pendingEmail").isNull()).isTrue();
-        verify(emailService).send(eq(admin.getEmail()), anyString(), anyString());
+        verify(emailService).send(eq(admin.getEmail()), anyString(), anyString(), anyString());
     }
 
     @Test
@@ -136,7 +136,7 @@ class AccountIntegrationTest {
         JsonNode aisha = invited.at("/admins/1");
         assertThat(aisha.at("/status").asText()).isEqualTo("invited");
         assertThat(invited.at("/admins/0/you").asBoolean()).isTrue();
-        verify(emailService).send(eq(email), anyString(), anyString());
+        verify(emailService).send(eq(email), anyString(), anyString(), anyString());
 
         mvc.perform(admin(post("/admin/account/admins")).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"fullName\":\"Aisha\",\"email\":\"" + email.toUpperCase() + "\"}"))
@@ -149,7 +149,7 @@ class AccountIntegrationTest {
         String id = aisha.at("/id").asText();
         clearInvocations(emailService);
         assertThat(data(post("/admin/account/admins/" + id + "/resend")).at("/admins/1/status").asText()).isEqualTo("invited");
-        verify(emailService).send(eq(email), anyString(), anyString());
+        verify(emailService).send(eq(email), anyString(), anyString(), anyString());
 
         assertThat(data(delete("/admin/account/admins/" + id)).at("/admins")).hasSize(1);
         JsonNode restored = data(post("/admin/account/admins/" + id + "/restore"));
