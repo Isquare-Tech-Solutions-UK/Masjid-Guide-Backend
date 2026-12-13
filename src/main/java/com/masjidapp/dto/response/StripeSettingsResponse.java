@@ -56,7 +56,7 @@ public class StripeSettingsResponse {
     @Schema(description = "Stripe Connect is set up on this server (platform keys and client id)")
     private boolean connectAvailable;
 
-    @Schema(description = "The signed-in admin may save, update or remove the keys (owners only)")
+    @Schema(description = "The signed-in admin may save, update or remove the keys (any admin of the masjid)")
     private boolean canManage;
 
     @Schema(description = "When the keys were last saved or removed")

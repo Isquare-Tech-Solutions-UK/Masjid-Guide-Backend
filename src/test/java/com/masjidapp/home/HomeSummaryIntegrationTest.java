@@ -59,9 +59,10 @@ class HomeSummaryIntegrationTest {
                     INSERT INTO campaigns (masjid_id, title, description, category, status, goal_amount, start_date)
                     VALUES (?, 'Roof', 'd', 'development', 'active', 1000, current_date) RETURNING id
                     """, UUID.class, masjid.getId());
-            donation(campaign, "25.00", true, "completed", nowUtc.minusHours(1));
-            donation(campaign, "15.00", false, "completed", nowUtc.minusHours(2));
-            donation(campaign, "99.00", false, "failed", nowUtc.minusHours(2));
+            // Minutes, not hours, ago: both must fall on today even just after midnight.
+            donation(campaign, "25.00", true, "completed", nowUtc.minusMinutes(1));
+            donation(campaign, "15.00", false, "completed", nowUtc.minusMinutes(2));
+            donation(campaign, "99.00", false, "failed", nowUtc.minusMinutes(2));
             donation(campaign, "40.00", false, "completed", nowUtc.minusDays(45));
 
             LocalDateTime local = LocalDateTime.now(java.time.ZoneId.of("Europe/London"));

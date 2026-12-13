@@ -23,9 +23,8 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.Map;
 
 /**
- * Donations & bank: the masjid's own Stripe account, connected with Stripe
- * Connect (MG-223). No endpoint takes Stripe keys any more. Connecting and
- * disconnecting are for owners only (403 OWNER_ONLY).
+ * Donations & bank: the masjid's own Stripe keys (MG-226), or a Stripe Connect
+ * account from before. Any admin of the masjid may set them up.
  */
 @RestController
 @RequestMapping("/admin/settings/stripe")
@@ -44,7 +43,7 @@ public class AdminStripeSettingsController {
     @GetMapping
     @Operation(summary = "Get Stripe connection status",
             description = "Whether donations can be taken. method is keys (the masjid's own pasted keys), connect "
-                    + "(Stripe Connect) or null. canManage is true for owners. The secret key and signing secret are "
+                    + "(Stripe Connect) or null. canManage is true for every admin. The secret key and signing secret are "
                     + "never returned, only their last four characters.")
     public ResponseEntity<ApiResponse<StripeSettingsResponse>> status() {
         return ResponseEntity.ok(ApiResponse.success(stripeAccountService.getStatus()));
@@ -52,7 +51,7 @@ public class AdminStripeSettingsController {
 
     @PutMapping("/keys")
     @Operation(summary = "Save the masjid's Stripe keys",
-            description = "Owners only (403 OWNER_ONLY). Checks the keys (pk_/sk_/whsec_, same mode) and that Stripe "
+            description = "Any admin of the masjid. Checks the keys (pk_/sk_/whsec_, same mode) and that Stripe "
                     + "accepts the secret key; a wrong key comes back on its field. An empty secretKey or webhookSecret "
                     + "keeps the saved one. Donations switch on as soon as the keys are saved.")
     public ResponseEntity<ApiResponse<StripeSettingsResponse>> saveKeys(@RequestBody StripeKeysUpdateRequest body) {
@@ -62,7 +61,7 @@ public class AdminStripeSettingsController {
 
     @PostMapping("/connect")
     @Operation(summary = "Start connecting Stripe",
-            description = "Owners only. Returns the Stripe page to open (url). Stripe sends the admin back to "
+            description = "Any admin. Returns the Stripe page to open (url). Stripe sends the admin back to "
                     + "{console}/stripe/callback with code and state, which go to POST /connect/complete.")
     public ResponseEntity<ApiResponse<Map<String, String>>> connect() {
         return ResponseEntity.ok(ApiResponse.success(Map.of("url", stripeAccountService.startConnect())));
@@ -70,7 +69,7 @@ public class AdminStripeSettingsController {
 
     @PostMapping("/connect/complete")
     @Operation(summary = "Finish connecting Stripe",
-            description = "Owners only. Exchanges Stripe's code for the account id, stores only that, and deletes any "
+            description = "Any admin. Exchanges Stripe's code for the account id, stores only that, and deletes any "
                     + "keys saved before Stripe Connect.")
     public ResponseEntity<ApiResponse<StripeSettingsResponse>> complete(@Valid @RequestBody CompleteRequest body) {
         log.info("POST /admin/settings/stripe/connect/complete");
@@ -79,8 +78,8 @@ public class AdminStripeSettingsController {
 
     @DeleteMapping({"", "/keys"})
     @Operation(summary = "Remove the Stripe keys",
-            description = "Owners only. Deletes the saved keys (and disconnects a Stripe Connect account, if any). "
-                    + "Donations stop until an owner adds keys again. DELETE /keys is the 1.0 address, kept so "
+            description = "Any admin. Deletes the saved keys (and disconnects a Stripe Connect account, if any). "
+                    + "Donations stop until an admin adds keys again. DELETE /keys is the 1.0 address, kept so "
                     + "an admin dashboard from before the release keeps working.")
     public ResponseEntity<ApiResponse<StripeSettingsResponse>> disconnect() {
         return ResponseEntity.ok(ApiResponse.success(stripeAccountService.disconnect()));

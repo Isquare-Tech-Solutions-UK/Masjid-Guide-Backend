@@ -12,7 +12,6 @@ import com.masjidapp.exception.MARequestException;
 import com.masjidapp.exception.ResourceNotFoundException;
 import com.masjidapp.repository.AuditLogRepository;
 import com.masjidapp.repository.SettingsRepository;
-import com.masjidapp.roles.MasjidRoles;
 import com.masjidapp.service.StripeAccountService;
 import com.masjidapp.tenant.TenantContext;
 import com.stripe.exception.StripeException;
@@ -57,7 +56,6 @@ public class StripeAccountServiceImpl implements StripeAccountService {
 
     private final SettingsRepository settingsRepository;
     private final StripeConfig stripeConfig;
-    private final MasjidRoles roles;
     private final AuthRequestContainer auth;
     private final AuditLogRepository auditLogRepository;
 
@@ -75,17 +73,17 @@ public class StripeAccountServiceImpl implements StripeAccountService {
     @Override
     @Transactional(readOnly = true)
     public StripeSettingsResponse getStatus() {
-        return toResponse(settings(), roles.currentIsOwner());
+        // Any admin of the masjid may set up Stripe (MG-226).
+        return toResponse(settings(), true);
     }
 
     @Override
     @Transactional
     public StripeSettingsResponse saveKeys(StripeKeysUpdateRequest request) {
-        roles.requireOwner();
         MasjidSettings settings = settings();
         boolean replacing = notBlank(settings.getStripeSecretKey());
         String publishableKey = trimToNull(request.getPublishableKey());
-        // An empty secret or signing secret keeps the saved one, so an owner
+        // An empty secret or signing secret keeps the saved one, so an admin
         // changing one key doesn't have to paste the others again.
         String secretKey = firstNonNull(trimToNull(request.getSecretKey()), settings.getStripeSecretKey());
         String webhookSecret = firstNonNull(trimToNull(request.getWebhookSecret()), settings.getStripeWebhookSecret());
@@ -109,7 +107,6 @@ public class StripeAccountServiceImpl implements StripeAccountService {
     @Override
     @Transactional
     public String startConnect() {
-        roles.requireOwner();
         if (!stripeConfig.connectConfigured()) {
             throw new MARequestException(NOT_AVAILABLE);
         }
@@ -140,7 +137,6 @@ public class StripeAccountServiceImpl implements StripeAccountService {
     @Override
     @Transactional
     public StripeSettingsResponse completeConnect(String code, String state) {
-        roles.requireOwner();
         if (!stripeConfig.connectConfigured()) {
             throw new MARequestException(NOT_AVAILABLE);
         }
@@ -192,7 +188,6 @@ public class StripeAccountServiceImpl implements StripeAccountService {
     @Override
     @Transactional
     public StripeSettingsResponse disconnect() {
-        roles.requireOwner();
         MasjidSettings settings = settings();
         String accountId = settings.getStripeAccountId();
         boolean hadKeys = notBlank(settings.getStripeSecretKey());
@@ -205,7 +200,7 @@ public class StripeAccountServiceImpl implements StripeAccountService {
         audit(settings, hadKeys ? "STRIPE_KEYS_REMOVED" : "STRIPE_DISCONNECTED", accountId == null
                 ? Map.of("type", "admin_change", "summary", summary)
                 : Map.of("accountId", accountId, "type", "admin_change", "summary", summary));
-        log.info("Stripe removed — donations off until an owner adds keys again");
+        log.info("Stripe removed — donations off until an admin adds keys again");
         return toResponse(settings, true);
     }
 
@@ -309,7 +304,7 @@ public class StripeAccountServiceImpl implements StripeAccountService {
 
     /**
      * Checks the keys and answers with their mode ("live" or "test"). Throws on
-     * the field that is wrong, with a message an owner can act on.
+     * the field that is wrong, with a message an admin can act on.
      */
     private String validateKeys(String publishableKey, String secretKey, String webhookSecret) {
         if (publishableKey == null) {
