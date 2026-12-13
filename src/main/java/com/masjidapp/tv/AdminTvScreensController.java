@@ -36,7 +36,7 @@ public class AdminTvScreensController {
     private final AuthRequestContainer authRequestContainer;
 
     public record DisplayRequest(@NotNull Boolean showAnnouncements, @NotNull Boolean showEvents,
-                                 @NotNull Boolean showCampaign, @NotNull Boolean jumuahMode) {
+                                 @NotNull Boolean showCampaign, Boolean nightMode) {
     }
 
     public record ThemeRequest(@NotBlank(message = "Pick a colour theme") String theme) {
@@ -63,7 +63,7 @@ public class AdminTvScreensController {
     @PutMapping("/display")
     public ResponseEntity<ApiResponse<TvDisplayService.Overview>> display(@Valid @RequestBody DisplayRequest r) {
         return ResponseEntity.ok(ApiResponse.success(displayService.updateDisplay(
-                new TvDisplayService.Display(r.showAnnouncements(), r.showEvents(), r.showCampaign(), r.jumuahMode()))));
+                new TvDisplayService.Display(r.showAnnouncements(), r.showEvents(), r.showCampaign(), r.nightMode()))));
     }
 
     @Operation(summary = "Change the screens' colour theme", description = "emerald, midnight, maroon, teal or daylight")

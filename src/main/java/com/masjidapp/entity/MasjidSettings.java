@@ -209,9 +209,9 @@ public class MasjidSettings implements MasjidContent {
     @Builder.Default
     private boolean tvShowCampaign = true;
 
-    @Column(name = "tv_jumuah_mode", nullable = false)
+    @Column(name = "tv_night_mode", nullable = false)
     @Builder.Default
-    private boolean tvJumuahMode = true;
+    private boolean tvNightMode = true;
 
     /** Covers every screen while set and not past {@link #emergencyUntil} (null = until stopped). */
     @Column(name = "emergency_message", length = 120)
