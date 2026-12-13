@@ -1,5 +1,7 @@
 package com.masjidapp.controller.admin;
 
+import com.masjidapp.account.AccountRequests;
+import com.masjidapp.account.AccountService;
 import com.masjidapp.dto.request.ChangePasswordRequest;
 import com.masjidapp.dto.request.ForgotPasswordRequest;
 import com.masjidapp.dto.request.ResetLinkCheckRequest;
@@ -52,15 +54,26 @@ public class AdminAuthController {
     private final AuthService authService;
     private final AdminUserRepository adminUserRepository;
     private final PasswordResetService passwordResetService;
+    private final AccountService accountService;
+
+    /** Body of POST /admin/auth/switch-masjid. */
+    public record SwitchMasjidRequest(@jakarta.validation.constraints.NotNull(message = "Choose a masjid") java.util.UUID masjidId) {
+    }
+
+    /** Answer of POST /admin/auth/invite/renew. */
+    public record InviteRenewed(String email) {
+    }
 
     /**
      * POST /admin/auth/forgot-password
      * Always answers the same, whether or not the email is an admin.
      */
-    @Operation(summary = "Forgot Password", description = "Emails a 30-minute reset link if the email belongs to an admin. The answer is the same either way.")
+    @Operation(summary = "Forgot Password", description = "Emails a 30-minute reset link if the email belongs to an admin. "
+            + "The answer is the same either way. A few requests per email and per network address in 15 minutes send an email; more are ignored.")
     @PostMapping("/forgot-password")
-    public ResponseEntity<ApiResponse<MessageResponse>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
-        passwordResetService.requestReset(request.getEmail());
+    public ResponseEntity<ApiResponse<MessageResponse>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request,
+                                                                       HttpServletRequest http) {
+        passwordResetService.requestReset(request.getEmail(), http.getRemoteAddr());
         return ResponseEntity.ok(ApiResponse.success(
                 MessageResponse.of("If that email belongs to an admin, a reset link is on its way.")));
     }
@@ -69,7 +82,8 @@ public class AdminAuthController {
      * POST /admin/auth/reset-password/check
      * Who a reset or invitation link is for, and whether it has expired.
      */
-    @Operation(summary = "Check a reset link", description = "Answers the link's email and purpose, and whether it is expired (used, replaced by a newer link, or past its 30 minutes). An unknown token fails with TOKEN_EXPIRED.")
+    @Operation(summary = "Check a reset link", description = "Answers the link's email, purpose and status: ready, expired, used "
+            + "or replaced (a newer link was sent). An unknown token, or a cancelled invite, fails with LINK_INVALID.")
     @PostMapping("/reset-password/check")
     public ResponseEntity<ApiResponse<ResetLinkResponse>> checkResetLink(@Valid @RequestBody ResetLinkCheckRequest request) {
         return ResponseEntity.ok(ApiResponse.success(passwordResetService.checkLink(request.getToken())));
@@ -79,11 +93,41 @@ public class AdminAuthController {
      * POST /admin/auth/reset-password
      * Sets a password from a reset or invitation link, and signs out every session.
      */
-    @Operation(summary = "Reset Password", description = "Sets a new password from a reset or invitation link. All existing sessions are signed out.")
+    @Operation(summary = "Reset Password", description = "Sets a new password (8+ characters with a number) from a reset or invitation link. "
+            + "All existing sessions are signed out. TOKEN_EXPIRED, LINK_USED or LINK_INVALID when the link can't be used.")
     @PostMapping("/reset-password")
     public ResponseEntity<ApiResponse<MessageResponse>> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
         passwordResetService.resetPassword(request.getToken(), request.getNewPassword());
         return ResponseEntity.ok(ApiResponse.success(MessageResponse.of("Password updated. You can sign in now.")));
+    }
+
+    /**
+     * POST /admin/auth/invite/renew
+     * From an expired invitation link: a fresh 7-day invite to the same address.
+     */
+    @Operation(summary = "Renew an expired invite", description = "From an expired invitation link: emails a fresh 7-day invite, "
+            + "if the person still hasn't chosen a password and is still an admin of the masjid. LINK_INVALID otherwise.")
+    @PostMapping("/invite/renew")
+    public ResponseEntity<ApiResponse<InviteRenewed>> renewInvite(@Valid @RequestBody ResetLinkCheckRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(new InviteRenewed(passwordResetService.renewInvite(request.getToken()))));
+    }
+
+    /**
+     * POST /admin/auth/switch-masjid
+     * Moves this session to another masjid the admin manages.
+     */
+    @Operation(summary = "Switch masjid", description = "For an admin of several masjids: new tokens for the chosen one (like a sign-in), "
+            + "and this session's old refresh token stops working. NOT_FOUND if you aren't an admin there.")
+    @io.swagger.v3.oas.annotations.security.SecurityRequirement(name = "bearerAuth")
+    @PostMapping("/switch-masjid")
+    public ResponseEntity<ApiResponse<LoginResponse>> switchMasjid(@AuthenticationPrincipal UserDetails userDetails,
+                                                                   @Valid @RequestBody SwitchMasjidRequest request,
+                                                                   HttpServletRequest http,
+                                                                   HttpServletResponse response) {
+        AdminUser adminUser = adminUserRepository.findByEmail(userDetails.getUsername()).orElseThrow();
+        LoginResponse switched = authService.switchMasjid(adminUser.getId(), request.masjidId(), extractRefreshTokenFromCookie(http));
+        setRefreshTokenCookie(response, switched.getRefreshToken());
+        return ResponseEntity.ok(ApiResponse.success(switched));
     }
 
     @Operation(summary = "Admin Login", description = "Authenticate an admin user with email and password. Returns a JWT access token in the response body and sets a refresh token as an HttpOnly cookie.")
@@ -184,7 +228,8 @@ public class AdminAuthController {
      * PUT /admin/auth/change-password
      * Change current user's password
      */
-    @Operation(summary = "Change Password", description = "Change the password of the currently authenticated admin user.")
+    @Operation(summary = "Change Password", description = "Older path for PUT /admin/account/password, with the same rules (8+ characters with a number) "
+            + "and the same security email. Signs out every session, this one included.")
     @ApiResponses(value = {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Password changed successfully"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "Validation error or invalid password", content = @Content(schema = @Schema(implementation = com.masjidapp.exception.GlobalExceptionHandler.ErrorResponse.class))),
@@ -199,7 +244,8 @@ public class AdminAuthController {
         AdminUser adminUser = adminUserRepository.findByEmail(userDetails.getUsername())
                 .orElseThrow();
 
-        authService.changePassword(adminUser.getId(), request);
+        accountService.changePassword(adminUser,
+                new AccountRequests.Password(request.getCurrentPassword(), request.getNewPassword()), null);
 
         // Clear refresh token cookie (user needs to login again)
         clearRefreshTokenCookie(response);

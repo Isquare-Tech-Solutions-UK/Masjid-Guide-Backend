@@ -8,12 +8,14 @@ import com.masjidapp.entity.AdminUser;
 import com.masjidapp.entity.AuditLog;
 import com.masjidapp.entity.Masjid;
 import com.masjidapp.entity.PasswordResetToken;
+import com.masjidapp.exception.LinkException;
 import com.masjidapp.exception.MARequestException;
 import com.masjidapp.exception.ResourceNotFoundException;
 import com.masjidapp.exception.TokenExpiredException;
 import com.masjidapp.repository.AdminMasjidMembershipRepository;
 import com.masjidapp.repository.AdminUserRepository;
 import com.masjidapp.repository.AuditLogRepository;
+import com.masjidapp.repository.MasjidRepository;
 import com.masjidapp.repository.PasswordResetTokenRepository;
 import com.masjidapp.repository.RefreshTokenRepository;
 import com.masjidapp.service.PasswordResetService;
@@ -33,7 +35,7 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
@@ -42,7 +44,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * My account (Figma 11.03–11.11). Each admin is an owner or an admin of the
+ * My account (Figma 11.03–11.11, MG-227). Each admin is an owner or an admin of the
  * masjid (MG-223): only owners invite, remove and change the role of admins,
  * and a masjid always keeps at least one owner. An email change waits for the new address to be confirmed (24 h); a new
  * password signs out every other session; an invite link works for 7 days;
@@ -69,21 +71,37 @@ public class AccountService {
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
     private final MasjidRoles roles;
+    private final AdminInvites invites;
+    private final MasjidRepository masjidRepository;
 
     @Value("${app.links.console-url:https://admin.masjidguide.com}")
     private String consoleUrl;
 
     @Transactional(readOnly = true)
     public AccountView view(AdminUser me) {
-        UUID masjidId = currentMasjid.id();
+        return view(me, null);
+    }
+
+    private AccountView view(AdminUser me, AccountView.Invited invited) {
         LocalDateTime now = LocalDateTime.now();
-        List<AccountView.Admin> admins = new ArrayList<>();
-        for (AdminMasjidMembership m : membershipRepository.findByMasjidIdOrderByCreatedAtAsc(masjidId)) {
-            adminUserRepository.findById(m.getAdminUserId()).ifPresent(a -> admins.add(adminOf(a, m, me, now)));
-        }
         AdminUser fresh = adminUserRepository.findById(me.getId()).orElse(me);
         return new AccountView(new AccountView.Me(fresh.getId(), fresh.getFullName(), fresh.getMobile(), fresh.getEmail(),
-                pendingEmail(fresh, now), roles.roleOf(fresh.getId())), admins);
+                pendingEmail(fresh, now), pendingEmailExpiresAt(fresh, now), roles.roleOf(fresh.getId())),
+                invites.admins(currentMasjid.id(), me.getId()), invited);
+    }
+
+    /** Every masjid the admin can manage, by name, with the one this session is for marked (MG-230). */
+    @Transactional(readOnly = true)
+    public List<AccountView.MyMasjid> myMasjids(AdminUser me) {
+        UUID current = currentMasjid.id();
+        return membershipRepository.findByAdminUserId(me.getId()).stream()
+                .map(m -> masjidRepository.findById(m.getMasjidId())
+                        .filter(Masjid::isActive)
+                        .map(x -> new AccountView.MyMasjid(x.getId(), x.getSlug(), x.getName(), m.getRole(), x.getId().equals(current)))
+                        .orElse(null))
+                .filter(java.util.Objects::nonNull)
+                .sorted(Comparator.comparing(AccountView.MyMasjid::name, String.CASE_INSENSITIVE_ORDER))
+                .toList();
     }
 
     @Transactional
@@ -92,48 +110,98 @@ public class AccountService {
         admin.setFullName(d.fullName().trim());
         admin.setMobile(com.masjidapp.validation.UkFormats.normalizePhone(d.mobile()));
         String email = d.email().trim().toLowerCase(Locale.ROOT);
-        if (!email.equals(admin.getEmail())) {
+        if (email.equals(admin.getEmail())) {
+            // Typed the current email back: any change waiting for its link is dropped.
+            clearPendingEmail(admin);
+        } else if (!email.equals(pendingEmail(admin, LocalDateTime.now()))) {
             if (adminUserRepository.findByEmail(email).filter(other -> !other.getId().equals(admin.getId())).isPresent()) {
                 throw MARequestException.forField("email", "That email is used by another account");
             }
-            String token = newToken();
-            admin.setPendingEmail(email);
-            admin.setPendingEmailTokenHash(hash(token));
-            admin.setPendingEmailExpiresAt(LocalDateTime.now().plus(EMAIL_CONFIRM_VALIDITY));
-            String link = consoleUrl.replaceAll("/+$", "") + "/confirm-email?token=" + token;
-            String html = BrandedEmail.confirmNewEmail(admin.getFullName(), link, admin.getEmail(),
-                    (int) EMAIL_CONFIRM_VALIDITY.toHours());
-            emailService.send(email, "Confirm your new email for Masjid Guide", """
-                    Assalamu alaikum %s,
-
-                    Please confirm this is your new email for signing in to Masjid Guide (the link works for 24 hours):
-
-                    %s
-
-                    Until you do, keep signing in with %s.
-
-                    Masjid Guide
-                    """.formatted(admin.getFullName(), link, admin.getEmail()), html);
+            sendEmailConfirmation(admin, email);
             log.info("Email change requested for admin {}", admin.getId());
         }
         adminUserRepository.save(admin);
         return view(admin);
     }
 
-    /** From the link in the confirmation email: the new address replaces the old one. */
+    /** A new link for the email change waiting to be confirmed; the old link stops working (MG-233). */
+    @Transactional
+    public AccountView resendEmailConfirmation(AdminUser me) {
+        AdminUser admin = adminUserRepository.findById(me.getId()).orElseThrow();
+        String pending = admin.getPendingEmail();
+        if (pending == null) {
+            throw new MARequestException("There’s no email change waiting to be confirmed");
+        }
+        if (adminUserRepository.findByEmail(pending).filter(other -> !other.getId().equals(admin.getId())).isPresent()) {
+            throw MARequestException.forField("email", "That email is used by another account");
+        }
+        sendEmailConfirmation(admin, pending);
+        adminUserRepository.save(admin);
+        log.info("Email change link sent again for admin {}", admin.getId());
+        return view(admin);
+    }
+
+    /** Drops the email change waiting to be confirmed: its link stops working, the email stays as it is (MG-233). */
+    @Transactional
+    public AccountView cancelEmailChange(AdminUser me) {
+        AdminUser admin = adminUserRepository.findById(me.getId()).orElseThrow();
+        clearPendingEmail(admin);
+        adminUserRepository.save(admin);
+        log.info("Email change cancelled for admin {}", admin.getId());
+        return view(admin);
+    }
+
+    private void sendEmailConfirmation(AdminUser admin, String email) {
+        String token = newToken();
+        admin.setPendingEmail(email);
+        admin.setPendingEmailTokenHash(hash(token));
+        admin.setPendingEmailExpiresAt(LocalDateTime.now().plus(EMAIL_CONFIRM_VALIDITY));
+        String link = consoleUrl.replaceAll("/+$", "") + "/confirm-email?token=" + token;
+        String html = BrandedEmail.confirmNewEmail(admin.getFullName(), link, admin.getEmail(),
+                (int) EMAIL_CONFIRM_VALIDITY.toHours());
+        emailService.send(email, "Confirm your new email for Masjid Guide", """
+                Assalamu alaikum %s,
+
+                Please confirm this is your new email for signing in to Masjid Guide (the link works for 24 hours):
+
+                %s
+
+                Until you do, keep signing in with %s.
+
+                Masjid Guide
+                """.formatted(admin.getFullName(), link, admin.getEmail()), html);
+    }
+
+    private static void clearPendingEmail(AdminUser admin) {
+        admin.setPendingEmail(null);
+        admin.setPendingEmailTokenHash(null);
+        admin.setPendingEmailExpiresAt(null);
+    }
+
+    /**
+     * From the link in the confirmation email: the new address replaces the old
+     * one, and the old address is told (MG-233). The link's hash is kept, so
+     * opening it again answers "already confirmed" (LINK_USED) rather than
+     * "invalid"; an unknown or cancelled link is LINK_INVALID, an old one
+     * TOKEN_EXPIRED.
+     */
     @Transactional
     public void confirmEmail(String token) {
         LocalDateTime now = LocalDateTime.now();
         AdminUser admin = adminUserRepository.findByPendingEmailTokenHash(hash(token))
-                .filter(a -> a.getPendingEmailExpiresAt() != null && now.isBefore(a.getPendingEmailExpiresAt()))
-                .orElseThrow(() -> new TokenExpiredException("This link is invalid or has expired"));
+                .orElseThrow(() -> new LinkException(LinkException.INVALID, "This link isn’t valid"));
+        if (admin.getPendingEmail() == null) {
+            throw new LinkException(LinkException.USED, "This email is already confirmed");
+        }
+        if (admin.getPendingEmailExpiresAt() == null || !now.isBefore(admin.getPendingEmailExpiresAt())) {
+            throw new TokenExpiredException("This link has expired");
+        }
         if (adminUserRepository.findByEmail(admin.getPendingEmail()).filter(o -> !o.getId().equals(admin.getId())).isPresent()) {
-            throw new TokenExpiredException("That email is now used by another account");
+            throw new LinkException(LinkException.INVALID, "That email is now used by another account");
         }
         String old = admin.getEmail();
         admin.setEmail(admin.getPendingEmail());
         admin.setPendingEmail(null);
-        admin.setPendingEmailTokenHash(null);
         admin.setPendingEmailExpiresAt(null);
         adminUserRepository.save(admin);
         emailService.send(old, "Your Masjid Guide email has changed", """
@@ -182,12 +250,12 @@ public class AccountService {
             throw MARequestException.forField("currentPassword", "That isn’t your current password");
         }
         String next = p.newPassword();
-        if (next.length() < 8 || next.chars().noneMatch(Character::isDigit)) {
-            throw MARequestException.forField("newPassword", "Use 8 or more characters with at least one number");
-        }
+        PasswordPolicy.require("newPassword", next);
         if (passwordEncoder.matches(next, admin.getPasswordHash())) {
             throw MARequestException.forField("newPassword", "Choose a password you haven’t just used");
         }
+        // Swapping a temporary password from our team for their own isn't a change to warn about (MG-232).
+        boolean firstPassword = admin.isMustChangePassword();
         admin.setPasswordHash(passwordEncoder.encode(next));
         admin.passwordChosen(LocalDateTime.now());
         adminUserRepository.save(admin);
@@ -196,6 +264,10 @@ public class AccountService {
             refreshTokenRepository.revokeOthers(admin.getId(), keepRefreshToken, now);
         } else {
             refreshTokenRepository.revokeAllTokensByUserId(admin.getId(), now);
+        }
+        if (firstPassword) {
+            log.info("First password chosen for admin {}", admin.getId());
+            return;
         }
         emailService.send(admin.getEmail(), "Your Masjid Guide password was changed", """
                 Assalamu alaikum %s,
@@ -209,47 +281,19 @@ public class AccountService {
         log.info("Password changed from My account for admin {}", admin.getId());
     }
 
+    /** Owners only. Someone who already has a login is added rather than invited (MG-230). */
     @Transactional
     public AccountView invite(AdminUser me, AccountRequests.Invite r) {
         roles.requireOwner(me);
-        Masjid masjid = currentMasjid.get();
-        MasjidRole role = r.role() == null ? MasjidRole.admin : r.role();
-        String email = r.email().trim().toLowerCase(Locale.ROOT);
-        AdminUser existing = adminUserRepository.findByEmail(email).orElse(null);
-        if (existing != null && membershipRepository.existsByAdminUserIdAndMasjidId(existing.getId(), masjid.getId())) {
-            throw MARequestException.forField("email", "This person is already an admin here");
-        }
-        AdminUser admin = existing != null ? existing : adminUserRepository.save(AdminUser.builder()
-                .email(email)
-                .username(username(email))
-                .fullName(r.fullName().trim())
-                // Unusable until they choose a password from the invitation.
-                .passwordHash(passwordEncoder.encode(newToken()))
-                .build());
-        membershipRepository.save(AdminMasjidMembership.builder()
-                .adminUserId(admin.getId()).masjidId(masjid.getId()).role(role).invitedBy(me.getId()).build());
-        if (existing == null || existing.getLastLoginAt() == null) {
-            passwordResetService.sendInvite(admin, masjid);
-        } else {
-            emailService.send(email, "You can now manage " + masjid.getName() + " on Masjid Guide", """
-                    Assalamu alaikum %s,
-
-                    %s added you as an admin of %s. Sign in with your usual email and password at %s
-
-                    Masjid Guide
-                    """.formatted(admin.getFullName(), me.getFullName(), masjid.getName(), consoleUrl),
-                    BrandedEmail.addedToMasjid(admin.getFullName(), me.getFullName(), masjid.getName(), consoleUrl));
-        }
-        audit(me, "INVITE", admin, Map.of("email", email, "role", role.name()));
-        log.info("Admin {} invited to masjid {} by {}", admin.getId(), masjid.getId(), me.getId());
-        return view(me);
+        AdminInvites.Invited done = invites.invite(currentMasjid.get(), r.fullName(), r.email(), r.role(), me, me.getFullName());
+        return view(me, new AccountView.Invited(done.admin().getId(), done.admin().getFullName(), done.admin().getEmail(),
+                done.existingLogin()));
     }
 
     @Transactional
     public AccountView resend(AdminUser me, UUID adminId) {
         roles.requireOwner(me);
-        AdminUser admin = memberAdmin(adminId);
-        passwordResetService.sendInvite(admin, currentMasjid.get());
+        invites.resend(currentMasjid.get(), adminId);
         return view(me);
     }
 
@@ -261,28 +305,7 @@ public class AccountService {
     @Transactional
     public AccountView remove(AdminUser me, UUID adminId) {
         roles.requireOwner(me);
-        UUID masjidId = currentMasjid.id();
-        if (adminId.equals(me.getId())) {
-            throw MARequestException.forField("id", "You can’t remove yourself. Ask another admin, or contact support.");
-        }
-        AdminMasjidMembership m = membershipRepository.findByAdminUserIdAndMasjidId(adminId, masjidId)
-                .orElseThrow(() -> new ResourceNotFoundException("That admin isn’t on this masjid"));
-        if (membershipRepository.findByMasjidIdOrderByCreatedAtAsc(masjidId).size() <= 1) {
-            throw MARequestException.forField("id", "The last admin can’t be removed");
-        }
-        if (m.getRole() == MasjidRole.owner && membershipRepository.countByMasjidIdAndRole(masjidId, MasjidRole.owner) <= 1) {
-            throw MARequestException.forField("id", "The last owner can’t be removed. Make someone else an owner first.");
-        }
-        AdminUser admin = adminUserRepository.findById(adminId).orElseThrow();
-        LocalDateTime now = LocalDateTime.now();
-        membershipRepository.delete(m);
-        refreshTokenRepository.revokeForMasjid(adminId, masjidId, now);
-        boolean stillElsewhere = !membershipRepository.findByAdminUserId(adminId).isEmpty();
-        if (!stillElsewhere) {
-            tokenRepository.retireOpenTokens(adminId, now);
-        }
-        audit(me, "REMOVE", admin, Map.of("email", admin.getEmail()));
-        log.info("Admin {} removed from masjid {} by {}", adminId, masjidId, me.getId());
+        invites.remove(currentMasjid.id(), adminId, me);
         return view(me);
     }
 
@@ -346,32 +369,14 @@ public class AccountService {
                 .orElse(MasjidRole.admin);
     }
 
-    private AccountView.Admin adminOf(AdminUser a, AdminMasjidMembership m, AdminUser me, LocalDateTime now) {
-        String status = "active";
-        LocalDateTime invitedAt = null;
-        if (a.getLastLoginAt() == null) {
-            PasswordResetToken invite = tokenRepository
-                    .findFirstByAdminUserIdAndPurposeOrderByCreatedAtDesc(a.getId(), PasswordResetToken.PURPOSE_INVITE)
-                    .orElse(null);
-            if (invite != null && invite.getUsedAt() == null) {
-                status = invite.isUsable(now) ? "invited" : "expired";
-                invitedAt = invite.getCreatedAt();
-            }
-        }
-        return new AccountView.Admin(a.getId(), a.getFullName(), a.getEmail(), a.getLastLoginAt(), status, invitedAt,
-                a.getId().equals(me.getId()), m.getRole());
-    }
-
-    private AdminUser memberAdmin(UUID adminId) {
-        if (!membershipRepository.existsByAdminUserIdAndMasjidId(adminId, currentMasjid.id())) {
-            throw new ResourceNotFoundException("That admin isn’t on this masjid");
-        }
-        return adminUserRepository.findById(adminId).orElseThrow();
-    }
-
     private static String pendingEmail(AdminUser a, LocalDateTime now) {
         return a.getPendingEmail() != null && a.getPendingEmailExpiresAt() != null && now.isBefore(a.getPendingEmailExpiresAt())
                 ? a.getPendingEmail() : null;
+    }
+
+    private static java.time.Instant pendingEmailExpiresAt(AdminUser a, LocalDateTime now) {
+        return pendingEmail(a, now) != null
+                ? a.getPendingEmailExpiresAt().atZone(java.time.ZoneId.systemDefault()).toInstant() : null;
     }
 
     private void audit(AdminUser by, String action, AdminUser target, Map<String, Object> values) {
@@ -383,18 +388,6 @@ public class AccountService {
                 .entityId(target.getId())
                 .newValues(values)
                 .build());
-    }
-
-    private String username(String email) {
-        String base = email.split("@")[0].replaceAll("[^a-z0-9._-]", "");
-        if (base.isEmpty()) base = "admin";
-        if (base.length() > 40) base = base.substring(0, 40);
-        String candidate = base;
-        int n = 1;
-        while (adminUserRepository.findByUsername(candidate).isPresent()) {
-            candidate = base + (++n);
-        }
-        return candidate;
     }
 
     private static String newToken() {

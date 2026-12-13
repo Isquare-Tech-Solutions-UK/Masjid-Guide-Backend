@@ -1,6 +1,5 @@
 package com.masjidapp.service;
 
-import com.masjidapp.dto.request.ChangePasswordRequest;
 import com.masjidapp.dto.request.LoginRequest;
 import com.masjidapp.dto.response.AdminUserResponse;
 import com.masjidapp.dto.response.LoginResponse;
@@ -31,8 +30,10 @@ public interface AuthService {
     AdminUserResponse getCurrentUser(UUID userId);
 
     /**
-     * Change user password
+     * Moves the signed-in admin's session to another masjid they manage
+     * (MG-230): new tokens for that masjid, and the session's old refresh
+     * token stops working. Fails with NOT_FOUND if they aren't an admin there.
      */
-    void changePassword(UUID userId, ChangePasswordRequest request);
+    LoginResponse switchMasjid(UUID userId, UUID masjidId, String currentRefreshToken);
 
 }

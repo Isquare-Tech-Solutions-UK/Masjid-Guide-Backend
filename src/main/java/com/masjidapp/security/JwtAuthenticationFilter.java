@@ -132,6 +132,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 path.equals("/admin/auth/reset-password") ||
                 path.equals("/admin/auth/reset-password/check") ||
                 path.equals("/admin/auth/confirm-email") ||
+                path.equals("/admin/auth/invite/renew") ||
                 path.equals("/staff/auth/login") ||
                 path.startsWith("/member/") ||
                 path.startsWith("/webhooks/");

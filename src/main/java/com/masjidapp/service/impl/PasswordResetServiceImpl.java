@@ -1,17 +1,21 @@
 package com.masjidapp.service.impl;
 
+import com.masjidapp.account.PasswordPolicy;
 import com.masjidapp.dto.response.ResetLinkResponse;
 import com.masjidapp.email.BrandedEmail;
 import com.masjidapp.email.EmailService;
 import com.masjidapp.entity.AdminUser;
 import com.masjidapp.entity.Masjid;
 import com.masjidapp.entity.PasswordResetToken;
+import com.masjidapp.entity.AdminMasjidMembership;
+import com.masjidapp.exception.LinkException;
 import com.masjidapp.exception.TokenExpiredException;
 import com.masjidapp.repository.AdminMasjidMembershipRepository;
 import com.masjidapp.repository.AdminUserRepository;
 import com.masjidapp.repository.MasjidRepository;
 import com.masjidapp.repository.PasswordResetTokenRepository;
 import com.masjidapp.repository.RefreshTokenRepository;
+import com.masjidapp.security.ResetRequestLimiter;
 import com.masjidapp.service.PasswordResetService;
 import com.masjidapp.tenant.TenantContext;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +33,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Base64;
+import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 
@@ -50,6 +55,7 @@ public class PasswordResetServiceImpl implements PasswordResetService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
+    private final ResetRequestLimiter limiter;
     private final Clock clock;
 
     /**
@@ -63,6 +69,16 @@ public class PasswordResetServiceImpl implements PasswordResetService {
     @Override
     @Transactional
     public void requestReset(String email) {
+        requestReset(email, null);
+    }
+
+    @Override
+    @Transactional
+    public void requestReset(String email, String address) {
+        if (!limiter.allow(email, address)) {
+            log.info("Password reset not sent: too many requests for this email or address");
+            return;
+        }
         if (liveDemoProperties.isDemoEmail(email)) {
             log.info("Password reset ignored for the live demo login");
             return;
@@ -129,11 +145,17 @@ public class PasswordResetServiceImpl implements PasswordResetService {
     @Transactional
     public void resetPassword(String token, String newPassword) {
         LocalDateTime now = LocalDateTime.now(clock);
-        PasswordResetToken resetToken = tokenRepository.findByTokenHash(hash(token))
-                .filter(t -> t.isUsable(now))
-                .orElseThrow(() -> new TokenExpiredException("This link is invalid or has expired"));
-        AdminUser admin = adminUserRepository.findById(resetToken.getAdminUserId())
-                .orElseThrow(() -> new TokenExpiredException("This link is invalid or has expired"));
+        PasswordResetToken resetToken = tokenRepository.findByTokenHash(hash(token)).orElseThrow(PasswordResetServiceImpl::invalid);
+        AdminUser admin = adminUserRepository.findById(resetToken.getAdminUserId()).orElseThrow(PasswordResetServiceImpl::invalid);
+        String status = statusOf(resetToken, admin, now);
+        switch (status) {
+            case ResetLinkResponse.READY -> { }
+            case ResetLinkResponse.EXPIRED -> throw new TokenExpiredException("This link has expired");
+            case ResetLinkResponse.USED -> throw new LinkException(LinkException.USED, "This link has already been used");
+            case ResetLinkResponse.REPLACED -> throw new LinkException(LinkException.USED, "A newer link was sent. Use the newest one.");
+            default -> throw invalid();
+        }
+        PasswordPolicy.require("newPassword", newPassword);
 
         admin.setPasswordHash(passwordEncoder.encode(newPassword));
         admin.passwordChosen(now);
@@ -149,20 +171,68 @@ public class PasswordResetServiceImpl implements PasswordResetService {
     @Override
     @Transactional(readOnly = true)
     public ResetLinkResponse checkLink(String token) {
-        PasswordResetToken link = tokenRepository.findByTokenHash(hash(token))
-                .orElseThrow(() -> new TokenExpiredException("This link is invalid or has expired"));
-        AdminUser admin = adminUserRepository.findById(link.getAdminUserId())
-                .orElseThrow(() -> new TokenExpiredException("This link is invalid or has expired"));
+        PasswordResetToken link = tokenRepository.findByTokenHash(hash(token)).orElseThrow(PasswordResetServiceImpl::invalid);
+        AdminUser admin = adminUserRepository.findById(link.getAdminUserId()).orElseThrow(PasswordResetServiceImpl::invalid);
+        String status = statusOf(link, admin, LocalDateTime.now(clock));
+        if (ResetLinkResponse.CANCELLED.equals(status)) {
+            throw invalid();
+        }
         return ResetLinkResponse.builder()
                 .email(admin.getEmail())
                 .purpose(link.getPurpose())
-                .expired(!link.isUsable(LocalDateTime.now(clock)))
+                .expired(!ResetLinkResponse.READY.equals(status))
+                .status(status)
                 .build();
+    }
+
+    @Override
+    @Transactional
+    public String renewInvite(String token) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        PasswordResetToken link = tokenRepository.findByTokenHash(hash(token)).orElseThrow(PasswordResetServiceImpl::invalid);
+        AdminUser admin = adminUserRepository.findById(link.getAdminUserId()).orElseThrow(PasswordResetServiceImpl::invalid);
+        if (!PasswordResetToken.PURPOSE_INVITE.equals(link.getPurpose()) || !admin.isActive()
+                || !ResetLinkResponse.EXPIRED.equals(statusOf(link, admin, now))) {
+            throw invalid();
+        }
+        // The masjid they were most recently invited to, if it still has them.
+        Masjid masjid = membershipRepository.findByAdminUserId(admin.getId()).stream()
+                .sorted(Comparator.comparing(AdminMasjidMembership::getCreatedAt,
+                        Comparator.nullsFirst(Comparator.naturalOrder())).reversed())
+                .map(m -> masjidRepository.findById(m.getMasjidId()).orElse(null))
+                .filter(m -> m != null && m.isActive())
+                .findFirst()
+                .orElseThrow(PasswordResetServiceImpl::invalid);
+        sendInvite(admin, masjid);
+        log.info("Expired invite renewed by admin {} for masjid {}", admin.getId(), masjid.getId());
+        return admin.getEmail();
+    }
+
+    /**
+     * Where a link stands. A used link is "used" when a password was chosen
+     * after it was sent, "replaced" when a newer link of its kind exists, and
+     * otherwise "cancelled" (an invite withdrawn by the masjid).
+     */
+    private String statusOf(PasswordResetToken link, AdminUser admin, LocalDateTime now) {
+        if (link.getUsedAt() == null) {
+            return now.isBefore(link.getExpiresAt()) ? ResetLinkResponse.READY : ResetLinkResponse.EXPIRED;
+        }
+        if (tokenRepository.existsByAdminUserIdAndPurposeAndCreatedAtAfter(admin.getId(), link.getPurpose(), link.getCreatedAt())) {
+            return ResetLinkResponse.REPLACED;
+        }
+        if (admin.getPasswordSetAt() != null && !admin.getPasswordSetAt().isBefore(link.getCreatedAt())) {
+            return ResetLinkResponse.USED;
+        }
+        return ResetLinkResponse.CANCELLED;
+    }
+
+    private static LinkException invalid() {
+        return new LinkException(LinkException.INVALID, "This link isn’t valid");
     }
 
     private String createLink(AdminUser admin, Masjid masjid, String purpose, Duration validity) {
         LocalDateTime now = LocalDateTime.now(clock);
-        tokenRepository.retireOpenTokens(admin.getId(), now);
+        tokenRepository.retireOpenTokensOfPurpose(admin.getId(), purpose, now);
 
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);

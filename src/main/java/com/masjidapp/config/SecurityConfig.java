@@ -57,6 +57,7 @@ public class SecurityConfig {
                                 "/admin/auth/reset-password",
                                 "/admin/auth/reset-password/check",
                                 "/admin/auth/confirm-email",
+                                "/admin/auth/invite/renew",
                                 "/staff/auth/login",
                                 "/actuator/health",
                                 // Swagger UI & OpenAPI docs

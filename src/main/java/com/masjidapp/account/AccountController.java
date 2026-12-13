@@ -45,6 +45,26 @@ public class AccountController {
         return ResponseEntity.ok(ApiResponse.success(service.updateDetails(auth.getAdminUser(), body)));
     }
 
+    @PostMapping("/email/resend")
+    @Operation(summary = "Send the new-email link again",
+            description = "For the email change waiting to be confirmed: a fresh 24-hour link; the old one stops working.")
+    public ResponseEntity<ApiResponse<AccountView>> resendEmail() {
+        return ResponseEntity.ok(ApiResponse.success(service.resendEmailConfirmation(auth.getAdminUser())));
+    }
+
+    @DeleteMapping("/email/pending")
+    @Operation(summary = "Cancel the email change", description = "The link sent to the new address stops working; you keep your current email.")
+    public ResponseEntity<ApiResponse<AccountView>> cancelEmailChange() {
+        return ResponseEntity.ok(ApiResponse.success(service.cancelEmailChange(auth.getAdminUser())));
+    }
+
+    @GetMapping("/masjids")
+    @Operation(summary = "The masjids you can manage",
+            description = "current marks this session's masjid. Switch with POST /admin/auth/switch-masjid.")
+    public ResponseEntity<ApiResponse<java.util.List<AccountView.MyMasjid>>> masjids() {
+        return ResponseEntity.ok(ApiResponse.success(service.myMasjids(auth.getAdminUser())));
+    }
+
     @PutMapping("/password")
     @Operation(summary = "Change your password", description = "8+ characters with a number. Signs out every other device.")
     public ResponseEntity<ApiResponse<Void>> password(@Valid @RequestBody AccountRequests.Password body,
@@ -62,8 +82,8 @@ public class AccountController {
     }
 
     @PostMapping("/admins")
-    @Operation(summary = "Invite an admin", description = "Owners only. They get an email with a link to choose a password (7 days). "
-            + "role is owner or admin (default admin).")
+    @Operation(summary = "Invite an admin", description = "Owners only. Someone new gets an email with a link to choose a password (7 days); someone "
+            + "who already has a Masjid Guide login is added and keeps it (invited.existingLogin). role is owner or admin (default admin).")
     public ResponseEntity<ApiResponse<AccountView>> invite(@Valid @RequestBody AccountRequests.Invite body) {
         return ResponseEntity.ok(ApiResponse.success(service.invite(auth.getAdminUser(), body)));
     }

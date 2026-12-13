@@ -75,16 +75,22 @@ public final class BrandedEmail {
                 "Choose your password with the button above.",
                 "Sign in at " + stripScheme(signInUrl) + " with your email and new password.",
                 "Find " + masjidName + " ready for you in MG Dashboard."))
-                + note("The link works for " + validDays + " days. If it runs out, ask for a new invitation.");
+                + note("The link works for " + validDays + " days. If it runs out, open it anyway: you can send yourself a new one there.");
         return layout("You've been invited to manage " + masjidName, body, WHY_ADMIN);
     }
 
     /** An admin who already has a login was added to another masjid. */
     public static String addedToMasjid(String name, String addedBy, String masjidName, String signInUrl) {
         String body = greeting(name)
-                + paragraph(addedBy + " added you as an admin of " + masjidName + " on Masjid Guide.")
-                + paragraph("Sign in with your usual email and password to start managing it.")
-                + button("Sign in to MG Dashboard", signInUrl);
+                + paragraph(addedBy + " added you as an admin of " + masjidName + " on Masjid Guide. "
+                + "You already have a login, so there's no new password to choose.")
+                + button("Sign in to MG Dashboard", signInUrl)
+                + heading("Find " + masjidName)
+                + steps(List.of(
+                "Sign in with your usual email and password.",
+                "Choose " + masjidName + " from the list of your masjids.",
+                "Already signed in? Open the menu with your name and switch to " + masjidName + "."))
+                + note("One login works for every masjid you manage.");
         return layout("You can now manage " + masjidName, body, WHY_ADMIN);
     }
 

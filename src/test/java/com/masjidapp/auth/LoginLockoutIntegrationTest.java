@@ -111,11 +111,13 @@ class LoginLockoutIntegrationTest {
         requestResetToken(2);
         mvc.perform(check(first))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.expired").value(true));
+                .andExpect(jsonPath("$.data.expired").value(true))
+                .andExpect(jsonPath("$.data.status").value("replaced"));
 
+        // MG-231: an unknown link has its own state.
         mvc.perform(check("not-a-real-token"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error.code").value("TOKEN_EXPIRED"));
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("LINK_INVALID"));
     }
 
     private String requestResetToken(int times) throws Exception {
