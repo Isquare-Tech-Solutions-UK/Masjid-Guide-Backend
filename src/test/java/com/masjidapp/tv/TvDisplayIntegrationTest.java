@@ -68,11 +68,12 @@ class TvDisplayIntegrationTest {
         String screenToken = pairScreen();
         JsonNode o = data(get("/admin/tv"));
         assertThat(o.at("/theme").asText()).isEqualTo("emerald");
+        assertThat(o.at("/display/nightMode").asBoolean()).isTrue();
         assertThat(o.at("/display/showEvents").asBoolean()).isTrue();
         assertThat(o.at("/emergency").isNull()).isTrue();
 
         data(put("/admin/tv/display").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"showAnnouncements\":true,\"showEvents\":false,\"showCampaign\":true,\"jumuahMode\":false}"));
+                .content("{\"showAnnouncements\":true,\"showEvents\":false,\"showCampaign\":true,\"nightMode\":false}"));
         data(put("/admin/tv/theme").contentType(MediaType.APPLICATION_JSON).content("{\"theme\":\"Midnight\"}"));
         mvc.perform(admin(put("/admin/tv/theme")).contentType(MediaType.APPLICATION_JSON).content("{\"theme\":\"pink\"}"))
                 .andExpect(status().isBadRequest())
@@ -82,7 +83,22 @@ class TvDisplayIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.theme").value("midnight"))
                 .andExpect(jsonPath("$.data.display.showEvents").value(false))
-                .andExpect(jsonPath("$.data.display.jumuahMode").value(false));
+                .andExpect(jsonPath("$.data.display.nightMode").value(false));
+    }
+
+    @Test
+    void nightModePersistsAcrossOtherDisplayChangesAndCanBeRestored() throws Exception {
+        assertThat(saveDisplay("nightMode", false)).isFalse();
+        assertThat(saveDisplay("jumuahMode", true)).isFalse();
+        assertThat(saveDisplay("nightMode", true)).isTrue();
+    }
+
+    private boolean saveDisplay(String option, boolean value) throws Exception {
+        String body = """
+                {"showAnnouncements":true,"showEvents":true,"showCampaign":true,"%s":%s}
+                """.formatted(option, value);
+        return data(put("/admin/tv/display").contentType(MediaType.APPLICATION_JSON).content(body))
+                .requiredAt("/display/nightMode").booleanValue();
     }
 
     @Test

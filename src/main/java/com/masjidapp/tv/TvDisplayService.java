@@ -46,7 +46,7 @@ public class TvDisplayService {
     private final ContentChanges contentChanges;
     private final Clock clock;
 
-    public record Display(boolean showAnnouncements, boolean showEvents, boolean showCampaign, boolean jumuahMode) {
+    public record Display(boolean showAnnouncements, boolean showEvents, boolean showCampaign, Boolean nightMode) {
     }
 
     public record Emergency(String message, Instant startedAt, Instant until, String startedBy) {
@@ -85,7 +85,10 @@ public class TvDisplayService {
         s.setTvShowAnnouncements(display.showAnnouncements());
         s.setTvShowEvents(display.showEvents());
         s.setTvShowCampaign(display.showCampaign());
-        s.setTvJumuahMode(display.jumuahMode());
+        // Older dashboards omit nightMode when updating the other switches.
+        if (display.nightMode() != null) {
+            s.setTvNightMode(display.nightMode());
+        }
         settingsRepository.save(s);
         return overview();
     }
@@ -181,7 +184,7 @@ public class TvDisplayService {
     }
 
     private Display displayOf(MasjidSettings s) {
-        return new Display(s.isTvShowAnnouncements(), s.isTvShowEvents(), s.isTvShowCampaign(), s.isTvJumuahMode());
+        return new Display(s.isTvShowAnnouncements(), s.isTvShowEvents(), s.isTvShowCampaign(), s.isTvNightMode());
     }
 
     /** The emergency message while it's up; null once stopped or past its end. */

@@ -157,7 +157,7 @@ public class LiveDemoService {
                   website_show_prayer = true, website_show_events = true, website_show_announcements = true,
                   website_show_donate = true, website_show_about = true,
                   tv_theme = 'emerald', tv_show_announcements = true, tv_show_events = true, tv_show_campaign = true,
-                  tv_jumuah_mode = true, emergency_message = NULL, emergency_started_at = NULL, emergency_until = NULL,
+                  tv_night_mode = true, emergency_message = NULL, emergency_started_at = NULL, emergency_until = NULL,
                   emergency_started_by = NULL, share_message = NULL, updated_at = now()
                 WHERE masjid_id = ?""",
                 properties.name(), properties.name() + " Trust (sample)",
