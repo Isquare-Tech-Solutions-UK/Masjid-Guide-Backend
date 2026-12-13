@@ -266,26 +266,24 @@ class StripePerMasjidIntegrationTest {
     }
 
     @Test
-    void onlyOwnersChangeStripeAndBankDetails() throws Exception {
+    void anyAdminSetsUpStripeButOnlyOwnersChangeBankDetails() throws Exception {
         AdminUser helper = support.createAdmin(masjid, MasjidRole.admin);
         String token = tokenFor(helper);
         mvc.perform(as(token, get("/admin/settings/stripe")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.canManage").value(false));
-        mvc.perform(as(token, post("/admin/settings/stripe/connect")))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("OWNER_ONLY"));
-        mvc.perform(as(token, delete("/admin/settings/stripe")))
-                .andExpect(status().isForbidden());
+                .andExpect(jsonPath("$.data.canManage").value(true));
+        // Reaches the key checks (a field error), not 403 OWNER_ONLY.
         mvc.perform(as(token, put("/admin/settings/stripe/keys")).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"publishableKey\":\"pk_test_x\",\"secretKey\":\"sk_test_0123456789abcd\"}"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("OWNER_ONLY"));
+                        .content("{\"publishableKey\":\"nope\",\"secretKey\":\"sk_test_0123456789abcd\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.details.publishableKey").exists());
+        mvc.perform(as(token, delete("/admin/settings/stripe")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.connected").value(false));
         mvc.perform(as(token, post("/admin/settings/payment")).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"bankAccountName\":\"Someone else\"}"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("OWNER_ONLY"));
-        // Everything else stays open to admins.
         mvc.perform(as(token, patch("/admin/settings/donations")).contentType(MediaType.APPLICATION_JSON).content("{\"anonymous\":false}"))
                 .andExpect(status().isOk());
     }

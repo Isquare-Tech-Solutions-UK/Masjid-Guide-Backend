@@ -8,7 +8,7 @@ import com.stripe.net.RequestOptions;
 import java.util.Optional;
 
 /**
- * The masjid's Stripe set-up. The owner pastes the masjid's own Stripe keys
+ * The masjid's Stripe set-up. An admin pastes the masjid's own Stripe keys
  * (MG-226); the secret key and webhook signing secret are stored encrypted.
  * Stripe Connect (MG-223) still works here for a masjid already connected, but
  * the dashboard no longer offers it.
@@ -19,19 +19,19 @@ public interface StripeAccountService {
     StripeSettingsResponse getStatus();
 
     /**
-     * Owners only: saves the masjid's own Stripe keys after checking them with
+     * Any admin: saves the masjid's own Stripe keys after checking them with
      * Stripe. An empty secret key or signing secret keeps the saved one.
      * Replaces a Stripe Connect account, if there was one.
      */
     StripeSettingsResponse saveKeys(StripeKeysUpdateRequest request);
 
-    /** Owners only: the Stripe page to send the admin to, with a one-time state for this masjid. */
+    /** Any admin: the Stripe page to send the admin to, with a one-time state for this masjid. */
     String startConnect();
 
-    /** Owners only: finishes the connection with the code Stripe sent back, and deletes any saved keys. */
+    /** Any admin: finishes the connection with the code Stripe sent back, and deletes any saved keys. */
     StripeSettingsResponse completeConnect(String code, String state);
 
-    /** Owners only: removes the saved keys (and any connected account). Donations stop. */
+    /** Any admin: removes the saved keys (and any connected account). Donations stop. */
     StripeSettingsResponse disconnect();
 
     /** What the app and website need to show Stripe's payment form. */
