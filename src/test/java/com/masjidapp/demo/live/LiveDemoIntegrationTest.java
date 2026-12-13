@@ -103,6 +103,7 @@ class LiveDemoIntegrationTest {
                         .content("{\"email\":\"demo-test@masjidguide.com\"}"))
                 .andExpect(status().isOk());
         verify(emailService, never()).send(anyString(), anyString(), anyString());
+        verify(emailService, never()).send(anyString(), anyString(), anyString(), anyString());
     }
 
     @Test

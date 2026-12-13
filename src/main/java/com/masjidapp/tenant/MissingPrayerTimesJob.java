@@ -1,6 +1,7 @@
 package com.masjidapp.tenant;
 
 import com.masjidapp.adminnotifications.AdminNotificationService;
+import com.masjidapp.email.BrandedEmail;
 import com.masjidapp.email.EmailService;
 import com.masjidapp.entity.AdminUser;
 import com.masjidapp.entity.Masjid;
@@ -9,6 +10,7 @@ import com.masjidapp.repository.AdminUserRepository;
 import com.masjidapp.repository.MasjidRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -33,6 +35,9 @@ public class MissingPrayerTimesJob {
     private final AdminUserRepository adminUserRepository;
     private final EmailService emailService;
     private final Clock clock;
+
+    @Value("${app.links.console-url:https://admin.masjidguide.com}")
+    private String consoleUrl = "https://admin.masjidguide.com";
 
     @Scheduled(cron = "${app.scheduler.missing-prayer-times-cron:0 0 7 * * *}")
     public void run() {
@@ -66,7 +71,8 @@ public class MissingPrayerTimesJob {
         for (AdminUser admin : TenantContext.runAsRoot(() -> adminUserRepository.findAllById(adminIds))) {
             if (admin.isActive() && admin.getEmail() != null) {
                 emailService.send(admin.getEmail(), title + " · " + masjid.getName(),
-                        "Assalamu alaikum " + admin.getFullName() + ",\n\n" + body + "\n\nMasjid Guide");
+                        "Assalamu alaikum " + admin.getFullName() + ",\n\n" + body + "\n\nMasjid Guide",
+                        BrandedEmail.prayerTimesMissing(admin.getFullName(), masjid.getName(), title, body, consoleUrl));
             }
         }
         log.info("Reported missing prayer times for masjid {}: {}", masjid.getSlug(), missing);

@@ -124,7 +124,7 @@ class LoginLockoutIntegrationTest {
                         .content("{\"email\":\"" + admin.getEmail() + "\"}"))
                 .andExpect(status().isOk());
         ArgumentCaptor<String> text = ArgumentCaptor.forClass(String.class);
-        verify(emailService, org.mockito.Mockito.times(times)).send(eq(admin.getEmail()), anyString(), text.capture());
+        verify(emailService, org.mockito.Mockito.times(times)).send(eq(admin.getEmail()), anyString(), text.capture(), anyString());
         String latest = text.getAllValues().get(text.getAllValues().size() - 1);
         assertThat(latest).contains("30 minutes");
         Matcher m = Pattern.compile("token=([A-Za-z0-9_-]+)").matcher(latest);

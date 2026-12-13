@@ -96,7 +96,7 @@ class OnboardingIntegrationTest {
 
         // ... and chooses one from the invitation.
         ArgumentCaptor<String> invite = ArgumentCaptor.forClass(String.class);
-        verify(emailService).send(eq(adminEmail), anyString(), invite.capture());
+        verify(emailService).send(eq(adminEmail), anyString(), invite.capture(), anyString());
         assertThat(invite.getValue()).contains("https://admin.masjidguide.com/reset-password?token=");
         String token = tokenFromEmailTo(adminEmail);
         mvc.perform(resetPassword(token, "NewPassword1!", slug)).andExpect(status().isOk());
@@ -173,6 +173,7 @@ class OnboardingIntegrationTest {
         mvc.perform(forgot("nobody@example.com", masjidA.getSlug())).andExpect(status().isOk());
         mvc.perform(forgot(adminA.getEmail(), masjidB.getSlug())).andExpect(status().isOk());
         verify(emailService, never()).send(anyString(), anyString(), anyString());
+        verify(emailService, never()).send(anyString(), anyString(), anyString(), anyString());
 
         mvc.perform(forgot(adminA.getEmail(), masjidA.getSlug())).andExpect(status().isOk());
         String token = tokenFromEmailTo(adminA.getEmail());
@@ -187,7 +188,7 @@ class OnboardingIntegrationTest {
 
     private String tokenFromEmailTo(String email) {
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
-        verify(emailService).send(eq(email), anyString(), body.capture());
+        verify(emailService).send(eq(email), anyString(), body.capture(), anyString());
         Matcher matcher = TOKEN.matcher(body.getValue());
         assertThat(matcher.find()).as("email holds a reset link").isTrue();
         return matcher.group(1);

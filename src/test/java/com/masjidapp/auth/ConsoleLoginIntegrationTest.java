@@ -108,7 +108,7 @@ class ConsoleLoginIntegrationTest {
                         .content("{\"email\":\"" + admin.getEmail() + "\"}"))
                 .andExpect(status().isOk());
         verify(emailService).send(eq(admin.getEmail()), anyString(),
-                contains("https://admin.masjidguide.com/reset-password?token="));
+                contains("https://admin.masjidguide.com/reset-password?token="), anyString());
     }
 
     @Test

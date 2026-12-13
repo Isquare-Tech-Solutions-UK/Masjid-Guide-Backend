@@ -1,5 +1,6 @@
 package com.masjidapp.demo;
 
+import com.masjidapp.email.BrandedEmail;
 import com.masjidapp.email.EmailService;
 import com.masjidapp.exception.ConflictException;
 import com.masjidapp.exception.MARequestException;
@@ -147,7 +148,14 @@ public class DemoBookingService {
             log.info("Demo booking (no app.demo.notify-email set):\n{}", body);
             return;
         }
-        send(to, "Demo booked: " + b.getMasjidName() + ", " + when(b), body);
+        String html = BrandedEmail.teamNotice("New demo call booked",
+                b.getName() + " from " + b.getMasjidName() + " (" + b.getTown() + ") booked a demo call.",
+                List.of(
+                        new BrandedEmail.Detail("When", when(b) + " (" + properties.zone() + ")", false),
+                        new BrandedEmail.Detail("Email", b.getEmail(), false),
+                        new BrandedEmail.Detail("Phone", b.getPhone() == null ? "—" : b.getPhone(), false),
+                        new BrandedEmail.Detail("Talk about", b.getTopics() == null ? "—" : b.getTopics(), false)));
+        send(to, "Demo booked: " + b.getMasjidName() + ", " + when(b), body, html);
     }
 
     private void confirm(DemoBooking b) {
@@ -161,12 +169,13 @@ public class DemoBookingService {
 
                 The Masjid Guide team
                 """.formatted(b.getName(), when(b));
-        send(b.getEmail(), "Your Masjid Guide call: " + when(b), body);
+        String html = BrandedEmail.demoBooked(b.getName(), when(b), (int) CALL_LENGTH.toMinutes());
+        send(b.getEmail(), "Your Masjid Guide call: " + when(b), body, html);
     }
 
-    private void send(String to, String subject, String body) {
+    private void send(String to, String subject, String body, String html) {
         try {
-            emailService.send(to, subject, body);
+            emailService.send(to, subject, body, html);
         } catch (RuntimeException e) {
             // The booking stands: the team still sees it in the log and the database.
             log.warn("Demo booking email to {} failed: {}", to, e.getMessage());
