@@ -19,6 +19,10 @@ minio:
   secret-key: test
 
 app:
+  security:
+    # One test address sends every request: only the per-email limit is tested.
+    reset-requests:
+      per-address: 100000
   encryption:
     master-key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
   tenancy:

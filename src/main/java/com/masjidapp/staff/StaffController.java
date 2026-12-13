@@ -1,5 +1,6 @@
 package com.masjidapp.staff;
 
+import com.masjidapp.account.AccountRequests;
 import com.masjidapp.dto.container.AuthRequestContainer;
 import com.masjidapp.dto.response.ApiResponse;
 import com.masjidapp.dto.response.MessageResponse;
@@ -32,6 +33,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -61,6 +63,7 @@ public class StaffController {
     private final ConsoleService consoleService;
     private final ConsoleCalls consoleCalls;
     private final ConsoleActivity consoleActivity;
+    private final ConsoleAdmins consoleAdmins;
     private final PlanService planService;
     private final AuthRequestContainer authRequestContainer;
 
@@ -208,6 +211,35 @@ public class StaffController {
                                                                      @Valid @RequestBody InviteRequest request) {
         staffService.resendInvite(id, request.email());
         return ResponseEntity.ok(ApiResponse.success(MessageResponse.of("Invitation sent")));
+    }
+
+    // ---- A masjid's admins (MG-229) ----
+
+    @Operation(summary = "A masjid's admins", description = "Everyone who can sign in to the masjid, with status active, invited or expired.")
+    @GetMapping("/masjids/{id}/admins")
+    public ResponseEntity<ApiResponse<ConsoleAdmins.AdminsView>> admins(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(consoleAdmins.list(id)));
+    }
+
+    @Operation(summary = "Invite an admin", description = "Someone new gets a 7-day link to choose a password; someone who already has "
+            + "a Masjid Guide login is added and keeps it (invited.existingLogin). role is owner or admin (default admin).")
+    @PostMapping("/masjids/{id}/admins")
+    public ResponseEntity<ApiResponse<ConsoleAdmins.AdminsView>> inviteAdmin(@PathVariable UUID id,
+                                                                             @Valid @RequestBody AccountRequests.Invite request) {
+        return ResponseEntity.ok(ApiResponse.success(consoleAdmins.invite(id, request, authRequestContainer.getAdminUser())));
+    }
+
+    @Operation(summary = "Send an invite again", description = "A fresh 7-day link; the old one stops working. Not for someone who already has a login.")
+    @PostMapping("/masjids/{id}/admins/{adminId}/resend")
+    public ResponseEntity<ApiResponse<ConsoleAdmins.AdminsView>> resendAdminInvite(@PathVariable UUID id, @PathVariable UUID adminId) {
+        return ResponseEntity.ok(ApiResponse.success(consoleAdmins.resend(id, adminId)));
+    }
+
+    @Operation(summary = "Remove an admin or cancel an invite",
+            description = "They're signed out of the masjid at once. Never the last admin or the last owner.")
+    @DeleteMapping("/masjids/{id}/admins/{adminId}")
+    public ResponseEntity<ApiResponse<ConsoleAdmins.AdminsView>> removeAdmin(@PathVariable UUID id, @PathVariable UUID adminId) {
+        return ResponseEntity.ok(ApiResponse.success(consoleAdmins.remove(id, adminId, authRequestContainer.getAdminUser())));
     }
 
     // ---- Call requests ----

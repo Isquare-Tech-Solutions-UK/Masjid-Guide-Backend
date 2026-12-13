@@ -263,6 +263,21 @@ public class GlobalExceptionHandler {
                 return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
         }
 
+        @ExceptionHandler(LinkException.class)
+        public ResponseEntity<ErrorResponse> handleLink(LinkException ex) {
+                log.warn("Link refused ({}): {}", ex.getCode(), ex.getMessage());
+
+                ErrorResponse response = ErrorResponse.builder()
+                                .error(ErrorDetails.builder()
+                                                .code(ex.getCode())
+                                                .message(ex.getMessage())
+                                                .build())
+                                .meta(Meta.now())
+                                .build();
+
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+        }
+
         @ExceptionHandler(ConflictException.class)
         public ResponseEntity<ErrorResponse> handleConflict(ConflictException ex) {
                 log.warn("Conflict: {}", ex.getMessage());

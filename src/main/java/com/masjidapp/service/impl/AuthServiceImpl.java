@@ -1,6 +1,5 @@
 package com.masjidapp.service.impl;
 
-import com.masjidapp.dto.request.ChangePasswordRequest;
 import com.masjidapp.dto.request.LoginRequest;
 import com.masjidapp.dto.response.AdminUserResponse;
 import com.masjidapp.dto.response.LoginResponse;
@@ -28,7 +27,6 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,7 +46,6 @@ public class AuthServiceImpl implements AuthService {
     private final AdminUserRepository adminUserRepository;
     private final RefreshTokenRepository refreshTokenRepository;
     private final JwtTokenProvider jwtTokenProvider;
-    private final PasswordEncoder passwordEncoder;
     private final AdminMasjidMembershipRepository membershipRepository;
     private final MasjidRepository masjidRepository;
 
@@ -201,26 +198,46 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     @Transactional
-    public void changePassword(UUID userId, ChangePasswordRequest request) {
-        log.debug("Changing password for user: {}", userId);
-
+    public LoginResponse switchMasjid(UUID userId, UUID masjidId, String currentRefreshToken) {
         AdminUser adminUser = adminUserRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
-
-        // Verify current password
-        if (!passwordEncoder.matches(request.getCurrentPassword(), adminUser.getPasswordHash())) {
-            throw new InvalidCredentialsException("Current password is incorrect");
+        if (!adminUser.isActive()) {
+            throw new InvalidCredentialsException("Account is deactivated");
         }
+        Masjid masjid = masjidRepository.findById(masjidId)
+                .filter(Masjid::isActive)
+                .filter(m -> membershipRepository.existsByAdminUserIdAndMasjidId(userId, m.getId()))
+                .orElseThrow(() -> new ResourceNotFoundException("You aren’t an admin of that masjid"));
 
-        // Update password
-        adminUser.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
-        adminUser.passwordChosen(LocalDateTime.now());
-        adminUserRepository.save(adminUser);
+        UserDetails userDetails = User.builder()
+                .username(adminUser.getEmail())
+                .password(adminUser.getPasswordHash())
+                .authorities(Collections.emptyList())
+                .build();
+        String accessToken = jwtTokenProvider.generateAccessToken(userDetails, masjid.getId());
+        String refreshTokenString = jwtTokenProvider.generateRefreshToken(userDetails);
+        saveRefreshToken(adminUser, masjid.getId(), refreshTokenString);
 
-        // Revoke all existing refresh tokens (security measure)
-        refreshTokenRepository.revokeAllTokensByUserId(userId, LocalDateTime.now());
+        // The old session's refresh token is for the other masjid: retire it.
+        if (currentRefreshToken != null && !currentRefreshToken.isBlank()) {
+            refreshTokenRepository.findByToken(currentRefreshToken)
+                    .filter(t -> t.getAdminUser().getId().equals(userId) && !t.isRevoked())
+                    .ifPresent(t -> {
+                        t.setRevoked(true);
+                        t.setRevokedAt(LocalDateTime.now());
+                        refreshTokenRepository.save(t);
+                    });
+        }
+        log.info("Admin {} switched to masjid {}", userId, masjid.getId());
 
-        log.info("Password changed for user: {}", userId);
+        return LoginResponse.builder()
+                .accessToken(accessToken)
+                .refreshToken(refreshTokenString)
+                .tokenType("Bearer")
+                .expiresIn(jwtTokenProvider.getAccessTokenExpiration() / 1000)
+                .user(withRole(AdminUserResponse.fromEntity(adminUser), adminUser.getId(), masjid.getId()))
+                .masjid(MasjidRef.of(masjid))
+                .build();
     }
 
     /**

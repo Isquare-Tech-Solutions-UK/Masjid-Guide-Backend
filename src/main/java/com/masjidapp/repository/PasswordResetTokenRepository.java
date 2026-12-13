@@ -21,6 +21,15 @@ public interface PasswordResetTokenRepository extends JpaRepository<PasswordRese
     @Query("UPDATE PasswordResetToken t SET t.usedAt = :now WHERE t.adminUserId = :adminUserId AND t.usedAt IS NULL")
     int retireOpenTokens(@Param("adminUserId") UUID adminUserId, @Param("now") LocalDateTime now);
 
+    /** Retires the open links of one kind, so a reset link never cancels an invite (MG-228). */
+    @Modifying
+    @Query("UPDATE PasswordResetToken t SET t.usedAt = :now WHERE t.adminUserId = :adminUserId AND t.purpose = :purpose AND t.usedAt IS NULL")
+    int retireOpenTokensOfPurpose(@Param("adminUserId") UUID adminUserId, @Param("purpose") String purpose,
+                                  @Param("now") LocalDateTime now);
+
+    /** Whether a newer link of the same kind was sent after this one. */
+    boolean existsByAdminUserIdAndPurposeAndCreatedAtAfter(UUID adminUserId, String purpose, LocalDateTime after);
+
     /** The newest link of a kind for an admin (an invite's state comes from it). */
     Optional<PasswordResetToken> findFirstByAdminUserIdAndPurposeOrderByCreatedAtDesc(UUID adminUserId, String purpose);
 

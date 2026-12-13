@@ -102,8 +102,9 @@ class OnboardingIntegrationTest {
         mvc.perform(resetPassword(token, "NewPassword1!", slug)).andExpect(status().isOk());
         mvc.perform(login(adminEmail, "NewPassword1!", slug)).andExpect(status().isOk());
 
-        // The link works once.
-        mvc.perform(resetPassword(token, "Another1!", slug)).andExpect(status().isUnauthorized());
+        // The link works once (MG-228: and says so).
+        mvc.perform(resetPassword(token, "Another1!", slug)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("LINK_USED"));
     }
 
     @Test
