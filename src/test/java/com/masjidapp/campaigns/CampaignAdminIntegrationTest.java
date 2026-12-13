@@ -30,9 +30,16 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -94,6 +101,40 @@ class CampaignAdminIntegrationTest {
         assertThat(updated.at("/endDate").asText()).isEqualTo(end.toString());
         assertThat(updated.at("/showOnTv").asBoolean()).isFalse();
         assertThat(updated.at("/closeOnGoal").asBoolean()).isFalse();
+    }
+
+    @Test
+    void aNewLiveAppealIsPushedToTheAppOnce() throws Exception {
+        create(json("Roof Repairs", "draft"));
+        verify(fcmService, never()).sendToTopic(anyString(), anyString(), anyString(), anyMap());
+
+        String id = create(json("Winter Warmth Appeal", "active")).at("/id").asText();
+        verify(fcmService).sendToTopic(
+                eq("m-" + masjid.getId() + "-announcements"),
+                eq("New appeal: Winter Warmth Appeal"),
+                eq("x"),
+                eq(Map.of("type", "campaign", "id", id)));
+
+        // Pausing and resuming a live appeal doesn't push it again.
+        for (String status : new String[] {"paused", "active"}) {
+            mvc.perform(admin(patch("/admin/campaigns/" + id + "/status")).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"status\":\"" + status + "\"}"))
+                    .andExpect(status().isOk());
+        }
+        verify(fcmService, times(1)).sendToTopic(anyString(), anyString(), anyString(), anyMap());
+    }
+
+    @Test
+    void publishingADraftPushesItUnlessItIsHiddenFromTheApp() throws Exception {
+        String draft = create(json("Youth Centre Fund", "draft")).at("/id").asText();
+        mvc.perform(admin(patch("/admin/campaigns/" + draft + "/status")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"active\"}"))
+                .andExpect(status().isOk());
+        verify(fcmService).sendToTopic(anyString(), eq("New appeal: Youth Centre Fund"), anyString(), anyMap());
+
+        create("{\"title\":\"Website only\",\"description\":\"x\",\"category\":\"Other\",\"goalAmount\":100,"
+                + "\"startDate\":\"" + LocalDate.now() + "\",\"status\":\"active\",\"showOnApp\":false}");
+        verify(fcmService, never()).sendToTopic(anyString(), eq("New appeal: Website only"), anyString(), anyMap());
     }
 
     @Test

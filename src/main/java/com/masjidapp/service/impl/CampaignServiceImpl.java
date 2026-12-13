@@ -19,7 +19,11 @@ import com.masjidapp.repository.AdminUserRepository;
 import com.masjidapp.repository.CampaignRepository;
 import com.masjidapp.repository.DonationRepository;
 import com.masjidapp.security.SecurityUtil;
+import com.masjidapp.push.PushTopic;
 import com.masjidapp.service.CampaignService;
+import com.masjidapp.service.FcmService;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -42,6 +46,7 @@ public class CampaignServiceImpl implements CampaignService {
     private final DonationRepository donationRepository;
     private final SecurityUtil securityUtil;
     private final AdminUserRepository adminUserRepository;
+    private final FcmService fcmService;
 
     @Override
     public Page<CampaignDto> getAllCampaigns(Pageable pageable) {
@@ -176,6 +181,7 @@ public class CampaignServiceImpl implements CampaignService {
                     request.getCloseOnGoal(), request.getSuggestedAmounts(), request.getShowRecentDonors());
             Campaign saved = campaignRepository.save(campaign);
             log.info("Campaign created with id: {}", saved.getId());
+            notifyAppIfNewlyLive(saved, false);
             return CampaignDto.toDto(saved);
         } catch (MARequestException e) {
             throw e;
@@ -201,6 +207,8 @@ public class CampaignServiceImpl implements CampaignService {
             throw new MARequestException("Cannot change status from active/paused to draft");
         }
 
+        boolean wasPublished = campaign.getStatus() != CampaignStatus.draft;
+
         if (campaign.getStatus() == CampaignStatus.active && campaign.getGoalAmount().compareTo(request.getGoalAmount()) != 0 &&
                 (campaign.getRaisedAmount() != null && campaign.getRaisedAmount().compareTo(request.getGoalAmount()) >= 0)) {
             throw new MARequestException("The new goal amount cannot be less than or equal to the raised amount for an active campaign");
@@ -224,6 +232,7 @@ public class CampaignServiceImpl implements CampaignService {
                 request.getCloseOnGoal(), request.getSuggestedAmounts(), request.getShowRecentDonors());
         campaign.setStatus(request.getStatus());
         campaign.setUpdatedAt(Instant.now());
+        notifyAppIfNewlyLive(campaign, wasPublished);
         return toDtoWithComputedStats(campaign);
     }
 
@@ -250,6 +259,8 @@ public class CampaignServiceImpl implements CampaignService {
             campaign.setEndedAt(Instant.now());
         }
 
+        boolean wasPublished = campaign.getStatus() != CampaignStatus.draft;
+
         if (request.getStatus() == CampaignStatus.cancelled || request.getStatus() == CampaignStatus.completed) {
             String thanks = request.getThankYouMessage();
             campaign.setThankYouMessage(thanks == null || thanks.isBlank() ? null : thanks.trim());
@@ -257,7 +268,55 @@ public class CampaignServiceImpl implements CampaignService {
         campaign.setStatus(request.getStatus());
         campaign.setUpdatedAt(Instant.now());
         campaignRepository.save(campaign);
+        notifyAppIfNewlyLive(campaign, wasPublished);
         return toDtoWithComputedStats(campaign);
+    }
+
+    /** Longest push body; the rest of the description is in the app. */
+    static final int PUSH_BODY_LIMIT = 140;
+
+    /**
+     * Tells the masjid's app users about a new appeal: one push on the announcements topic
+     * (the "general announcements" alert in the app) when a campaign goes live for the first
+     * time, either created active or moved from draft to active, and is shown in the app.
+     * Resuming a paused appeal or editing a live one sends nothing. Sent once the save has
+     * committed; a failed send is only logged by {@link FcmService}.
+     */
+    private void notifyAppIfNewlyLive(Campaign campaign, boolean wasPublished) {
+        if (wasPublished || campaign.getStatus() != CampaignStatus.active || !campaign.isShowOnApp()) {
+            return;
+        }
+        String topic = PushTopic.ANNOUNCEMENTS.forCurrentMasjid();
+        String title = "New appeal: " + campaign.getTitle();
+        String body = pushBody(campaign.getDescription());
+        Map<String, String> data = Map.of("type", "campaign", "id", campaign.getId().toString());
+        Runnable send = () -> {
+            fcmService.sendToTopic(topic, title, body, data);
+            log.info("New campaign push sent. id={}", campaign.getId());
+        };
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            send.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                send.run();
+            }
+        });
+    }
+
+    /** The description as one line, cut at a word near {@link #PUSH_BODY_LIMIT}. */
+    static String pushBody(String description) {
+        String text = description == null ? "" : description.replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").trim();
+        if (text.isEmpty()) {
+            return "Tap to read more and donate.";
+        }
+        if (text.length() <= PUSH_BODY_LIMIT) {
+            return text;
+        }
+        int cut = text.lastIndexOf(' ', PUSH_BODY_LIMIT - 1);
+        return text.substring(0, cut > PUSH_BODY_LIMIT / 2 ? cut : PUSH_BODY_LIMIT - 1).trim() + "…";
     }
 
     @Override
