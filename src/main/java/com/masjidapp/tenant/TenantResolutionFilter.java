@@ -92,6 +92,13 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
             return Resolution.error(TenantError.TOKEN_WITHOUT_MASJID);
         }
 
+        // A protected admin request gets its tenant from an authenticated JWT.
+        // An expired bearer must reach the console as 401 before tenant lookup.
+        if (path.startsWith("/admin/") && needsMasjid(path)
+                && request.getAttribute(JWT_MASJID_ATTRIBUTE) == null) {
+            return Resolution.error(TenantError.AUTHENTICATION_REQUIRED);
+        }
+
         Optional<Masjid> fromClient = Optional.empty();
         String header = request.getHeader(HEADER);
         if (StringUtils.hasText(header)) {
@@ -195,6 +202,7 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
     }
 
     enum TenantError {
+        AUTHENTICATION_REQUIRED(401, "Sign in to continue"),
         MASJID_REQUIRED(400, "This request must name a masjid"),
         MASJID_NOT_FOUND(404, "Masjid not found"),
         MASJID_SUSPENDED(403, "This masjid is suspended"),

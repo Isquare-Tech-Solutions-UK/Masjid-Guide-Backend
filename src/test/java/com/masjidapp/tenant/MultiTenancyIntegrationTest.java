@@ -121,6 +121,18 @@ class MultiTenancyIntegrationTest {
     // ── Admin tokens are bound to one masjid ────────────────────────────
 
     @Test
+    void protectedAdminRequestsRequireAuthenticationBeforeTenantResolution() throws Exception {
+        mvc.perform(withPath(get("/admin/settings"), "/admin/settings"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("AUTHENTICATION_REQUIRED"));
+        mvc.perform(withPath(get("/admin/settings"), "/admin/settings")
+                        .header("Authorization", "Bearer invalid")
+                        .header(TenantResolutionFilter.HEADER, masjidA.getSlug()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("AUTHENTICATION_REQUIRED"));
+    }
+
+    @Test
     void adminSignsInToOwnMasjidAndSeesOnlyItsSettings() throws Exception {
         String token = login(adminA, masjidA);
 
